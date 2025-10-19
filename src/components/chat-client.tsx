@@ -2,13 +2,21 @@
 
 import { useChat } from "@ai-sdk/react";
 import { useState } from "react";
+import {
+  PromptInput,
+  PromptInputAction,
+  PromptInputActions,
+  PromptInputTextarea,
+} from "./ui/prompt-input";
+import { Button } from "@/components/ui/button";
+import { ArrowRight, Square } from "lucide-react";
+import { Loader } from "@/components/ui/loader";
 
 export function ConversationPromptInput() {
   const [input, setInput] = useState("");
   const { messages, sendMessage, status } = useChat();
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = () => {
     if (!input.trim()) return;
 
     sendMessage({ text: input.trim() });
@@ -31,15 +39,20 @@ export function ConversationPromptInput() {
             return (
               <div
                 key={m.id}
-                className={`flex ${
-                  m.role === "user" ? "justify-end" : "justify-start"
+                className={`flex flex-col ${
+                  m.role === "user" ? "items-end" : "items-start"
                 }`}
               >
+                {m.role === "assistant" && (
+                  <div className="text-sm text-muted-foreground ">
+                    Course Assistant
+                  </div>
+                )}
                 <div
-                  className={`rounded-lg px-4 py-2 max-w-[80%] ${
+                  className={`rounded-lg max-w-[80%] ${
                     m.role === "user"
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-200 text-gray-900 dark:bg-gray-800 dark:text-gray-100"
+                      ? "bg-[hsl(26_100%_92%)] text-black px-4 py-2"
+                      : "text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
                   }`}
                 >
                   <div className="whitespace-pre-wrap">{content}</div>
@@ -47,29 +60,60 @@ export function ConversationPromptInput() {
               </div>
             );
           })}
+
+          {status === "submitted" && (
+            <div className="flex justify-start">
+              <div className="flex items-center gap-2">
+                <Loader variant="bars" size="sm" />
+                <Loader
+                  variant="text-shimmer"
+                  size="sm"
+                  text="Processing Request..."
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Input */}
-      <div className="border-t p-4">
-        <form onSubmit={handleSubmit} className="mx-auto max-w-2xl">
-          <div className="flex gap-2">
-            <input
-              className="flex-1 rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600 dark:bg-gray-800 dark:border-gray-700"
-              value={input}
+      <div className="p-4">
+        <div className="mx-auto max-w-2xl">
+          <PromptInput
+            value={input}
+            onValueChange={setInput}
+            isLoading={isLoading}
+            onSubmit={handleSubmit}
+            className="bg-background border-border relative w-full rounded border p-1.5 shadow-lg"
+          >
+            <PromptInputTextarea
+              disableAutosize
               placeholder="Say something..."
-              onChange={(e) => setInput(e.target.value)}
-              disabled={isLoading}
+              className="text-[16px] placeholder:text-[16px] md:text-[16px]"
             />
-            <button
-              type="submit"
-              className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-              disabled={isLoading}
-            >
-              Send
-            </button>
-          </div>
-        </form>
+            <PromptInputActions className="flex h-10 items-center justify-end gap-2">
+              <PromptInputAction
+                delayDuration={0}
+                className="duration-0 data-[state=closed]:duration-0"
+                tooltip={isLoading ? "Stop generation" : "Send message"}
+              >
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={isLoading ? "Stop generation" : "Send message"}
+                  className="h-10 w-10 rounded-none bg-[hsl(26_100%_92%)] p-1 text-[hsl(25_95%_53%)] hover:bg-[hsl(26_100%_92%)] hover:text-[hsl(25_95%_53%)] [&_svg]:size-5 [&_svg]:text-[hsl(25_95%_53%)] [&_svg]:hover:text-[hsl(25_95%_53%)]"
+                  disabled={!input.trim()}
+                >
+                  {isLoading ? (
+                    <Square className="fill-[hsl(25_95%_53%)]" />
+                  ) : (
+                    <ArrowRight />
+                  )}
+                </Button>
+              </PromptInputAction>
+            </PromptInputActions>
+          </PromptInput>
+        </div>
       </div>
     </div>
   );
