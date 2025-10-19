@@ -66,10 +66,10 @@ export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
     });
     console.log(`[scrapeProgramsPage] Page ${pageNumber} loaded successfully`);
 
-    // Get the main content and pagination information
+    // Get the main content (HTML) and pagination information
     const pageData = await page.evaluate(() => {
       const main = document.querySelector('main') || document.querySelector('#main') || document.body;
-      const content = main.innerText;
+      const content = main.innerHTML; // Return HTML instead of innerText so AI can see links
 
       // Extract pagination information that the AI can analyze
       const paginationDiv = document.querySelector('.pagination') ||

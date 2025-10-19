@@ -24,17 +24,25 @@ export const getCourseInfoTool = tool({
       console.log(`[Tool:getCourseInfo] Searching for course: ${courseCode}`);
       const content = await searchCourse(courseCode);
 
-      console.log(`[Tool:getCourseInfo] Successfully fetched content for ${courseCode}`);
+      console.log(
+        `[Tool:getCourseInfo] Successfully fetched content for ${courseCode}`
+      );
       return {
         courseCode,
         content,
-        instructions: "Parse this content to extract course information including title, credits, description, prerequisites, and corequisites."
+        instructions:
+          "Parse this content to extract course information including title, credits, description, prerequisites, and corequisites.",
       };
     } catch (error) {
-      console.error(`[Tool:getCourseInfo] Error searching for course ${courseCode}:`, error);
+      console.error(
+        `[Tool:getCourseInfo] Error searching for course ${courseCode}:`,
+        error
+      );
       return {
         error: true,
-        message: `Failed to search for course ${courseCode}: ${error instanceof Error ? error.message : String(error)}`,
+        message: `Failed to search for course ${courseCode}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       };
     }
   },
@@ -50,26 +58,34 @@ export const getProgramCoursesTool = tool({
     programUrl: z
       .string()
       .describe(
-        "The full URL to the program page (e.g., 'https://citytech.catalog.cuny.edu/programs/computer-engineering-technology-aas'). You must first use the listPrograms tool to get the program URL."
+        "The full URL to the program page (e.g., 'https://citytech.catalog.cuny.edu/programs/AC-AAS'). You MUST first call listPrograms tool, then extract the correct program URL from the scraped HTML content in the results. Look for <a href='...'> tags containing links to /programs/program-name pages."
       ),
   }),
   // @ts-expect-error - AI SDK type inference issue
   execute: async ({ programUrl }) => {
     try {
-      console.log(`[Tool:getProgramCourses] Fetching program details for: ${programUrl}`);
+      console.log(
+        `[Tool:getProgramCourses] Fetching program details for: ${programUrl}`
+      );
       const content = await scrapeProgramDetails(programUrl);
 
       console.log(`[Tool:getProgramCourses] Successfully fetched content`);
       return {
         programUrl,
         content,
-        instructions: "Parse this content to extract all courses, their details, and program requirements."
+        instructions:
+          "Parse this content to extract all courses, their details, and program requirements.",
       };
     } catch (error) {
-      console.error(`[Tool:getProgramCourses] Error fetching program details:`, error);
+      console.error(
+        `[Tool:getProgramCourses] Error fetching program details:`,
+        error
+      );
       return {
         error: true,
-        message: `Failed to fetch program details: ${error instanceof Error ? error.message : String(error)}`,
+        message: `Failed to fetch program details: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       };
     }
   },
@@ -94,21 +110,31 @@ export const checkCourseEligibilityTool = tool({
   // @ts-expect-error - AI SDK type inference issue
   execute: async ({ targetCourse, completedCourses }) => {
     try {
-      console.log(`[Tool:checkCourseEligibility] Checking eligibility for ${targetCourse}`);
+      console.log(
+        `[Tool:checkCourseEligibility] Checking eligibility for ${targetCourse}`
+      );
       const content = await searchCourse(targetCourse);
 
-      console.log(`[Tool:checkCourseEligibility] Successfully fetched course content`);
+      console.log(
+        `[Tool:checkCourseEligibility] Successfully fetched course content`
+      );
       return {
         targetCourse,
         completedCourses,
         content,
-        instructions: "Parse the course content to find prerequisites and corequisites, then determine if the student with the completed courses listed is eligible to take this course."
+        instructions:
+          "Parse the course content to find prerequisites and corequisites, then determine if the student with the completed courses listed is eligible to take this course.",
       };
     } catch (error) {
-      console.error(`[Tool:checkCourseEligibility] Error checking eligibility:`, error);
+      console.error(
+        `[Tool:checkCourseEligibility] Error checking eligibility:`,
+        error
+      );
       return {
         error: true,
-        message: `Failed to check course eligibility: ${error instanceof Error ? error.message : String(error)}`,
+        message: `Failed to check course eligibility: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       };
     }
   },
@@ -154,13 +180,15 @@ YOUR REQUIRED NEXT STEPS:
 
 The user asked to see programs and is waiting for your response. You MUST present the programs before ending your turn.
 
-DO NOT just call this tool and stop. DO NOT give an empty response. Parse the content and show the user the programs!`
+DO NOT just call this tool and stop. DO NOT give an empty response. Parse the content and show the user the programs!`,
       };
     } catch (error) {
       console.error(`[Tool:listPrograms] Error fetching programs:`, error);
       return {
         error: true,
-        message: `Failed to fetch programs: ${error instanceof Error ? error.message : String(error)}`,
+        message: `Failed to fetch programs: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       };
     }
   },
