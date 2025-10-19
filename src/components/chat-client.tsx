@@ -9,8 +9,45 @@ import {
   PromptInputTextarea,
 } from "./ui/prompt-input";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Square } from "lucide-react";
+import { ArrowRight, LoaderIcon, Square } from "lucide-react";
 import { Loader } from "@/components/ui/loader";
+import { Tool, type ToolPart } from "@/components/ui/tool";
+
+// Helper function to get friendly tool name for loading states
+function getToolLoadingMessage(toolName: string): string {
+  const loadingMessages: Record<string, string> = {
+    getCourseInfo: "Getting course info",
+    getProgramCourses: "Fetching program courses",
+    checkCourseEligibility: "Checking eligibility",
+    listPrograms: "Listing programs",
+  };
+  return loadingMessages[toolName] || `Calling ${toolName}`;
+}
+
+// Helper function to convert AI SDK message parts to ToolPart format
+function convertToToolPart(toolCall: any, toolResult?: any): ToolPart {
+  let state: ToolPart["state"];
+
+  if (!toolResult) {
+    // Tool call exists but no result yet
+    state = "input-streaming";
+  } else if (toolResult.result?.error) {
+    // Result came back with an error
+    state = "output-error";
+  } else {
+    // Successful result
+    state = "output-available";
+  }
+
+  return {
+    type: toolCall.toolName,
+    state,
+    input: toolCall.args,
+    output: toolResult?.result,
+    toolCallId: toolCall.toolCallId,
+    errorText: toolResult?.result?.message || toolResult?.result?.error,
+  };
+}
 
 export function ConversationPromptInput() {
   const [input, setInput] = useState("");
@@ -31,10 +68,16 @@ export function ConversationPromptInput() {
       <div className="flex-1 overflow-y-auto p-4">
         <div className="mx-auto max-w-2xl space-y-4">
           {messages.map((m) => {
-            const content = m.parts
+            const textContent = m.parts
               ?.filter((part: any) => part.type === "text")
               .map((part: any) => part.text)
               .join("");
+
+            const toolCalls =
+              m.parts?.filter((part: any) => part.type === "tool-call") || [];
+
+            const toolResults =
+              m.parts?.filter((part: any) => part.type === "tool-result") || [];
 
             return (
               <div
@@ -48,15 +91,32 @@ export function ConversationPromptInput() {
                     Course Assistant
                   </div>
                 )}
-                <div
-                  className={`rounded-lg max-w-[80%] ${
-                    m.role === "user"
-                      ? "bg-[hsl(26_100%_92%)] text-black px-4 py-2"
-                      : "text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
-                  }`}
-                >
-                  <div className="whitespace-pre-wrap">{content}</div>
-                </div>
+
+                {/* Loading state - before tool calls stream in */}
+                {m.role === "assistant" &&
+                  !textContent &&
+                  toolCalls.length === 0 &&
+                  status === "streaming" && (
+                    <div className="mb-2 flex items-center border rounded-md gap-2 p-1 px-2">
+                      <LoaderIcon className="animate-spin size-4" />
+                      <span className="text-sm font-medium text-muted-foreground">
+                        Getting information...
+                      </span>
+                    </div>
+                  )}
+
+                {/* Text content */}
+                {textContent && (
+                  <div
+                    className={`rounded-lg max-w-[80%] ${
+                      m.role === "user"
+                        ? "bg-[hsl(26_100%_92%)] text-black px-4 py-2"
+                        : "text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                    }`}
+                  >
+                    <div className="whitespace-pre-wrap">{textContent}</div>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -68,7 +128,7 @@ export function ConversationPromptInput() {
                 <Loader
                   variant="text-shimmer"
                   size="sm"
-                  text="Processing Request..."
+                  text="Analyzing Request..."
                 />
               </div>
             </div>
