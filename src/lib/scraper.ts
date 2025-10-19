@@ -2,6 +2,99 @@ import puppeteer, { Browser } from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
 
 /**
+ * Fetch programs directly from the CourseDog API (bypasses Puppeteer)
+ * This is much faster and more reliable than scraping
+ */
+export async function fetchProgramsFromAPI(): Promise<string> {
+  try {
+    console.log("[fetchProgramsFromAPI] Fetching programs from CourseDog API...");
+
+    const apiUrl = "https://app.coursedog.com/api/v1/cm/nyt01/programs/search/$filters";
+    const params = new URLSearchParams({
+      catalogId: "a7DZfBYWfH0NMkwvlxmu",
+      skip: "0",
+      limit: "200", // Fetch all programs in one go
+      sortBy: "catalogDisplayName,transcriptDescription,longName,name",
+      effectiveDatesRange: "2026-01-26,2026-01-26",
+      columns: "name,cipCode,type,degreeDesignation,fieldOfStudy,hegisCode,contacts,transcriptDescription,longName,catalogDisplayName,code",
+    });
+
+    const response = await fetch(`${apiUrl}?${params.toString()}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Origin": "https://citytech.catalog.cuny.edu",
+        "Referer": "https://citytech.catalog.cuny.edu/programs",
+      },
+      body: JSON.stringify({
+        // Empty body or add filters if needed
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`API returned ${response.status}: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    console.log(`[fetchProgramsFromAPI] Received ${data.data?.length || 0} programs`);
+
+    // Convert API response to HTML-like format for compatibility with existing AI parsing
+    if (!data.data || !Array.isArray(data.data)) {
+      throw new Error("Unexpected API response format");
+    }
+
+    const programsHtml = data.data.map((program: any) => {
+      const code = program.code || 'unknown';
+      const name = program.catalogDisplayName || program.longName || program.name || 'Unknown';
+      const degree = program.degreeDesignation || '-';
+      const type = program.type || 'Major';
+      const cipCode = program.cipCode || '-';
+      const hegisCode = program.hegisCode || '-';
+
+      // Generate the program URL (format: /programs/CODE)
+      const url = `/programs/${code}`;
+
+      return `<tr>
+        <td><a href="${url}">${name}</a></td>
+        <td>${degree}</td>
+        <td>${type}</td>
+        <td>${cipCode}</td>
+        <td>${hegisCode}</td>
+      </tr>`;
+    }).join('\n');
+
+    const htmlOutput = `<section class="programs">
+      <h1>Programs</h1>
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Degree</th>
+            <th>Type</th>
+            <th>CIP Code</th>
+            <th>HEGIS Code</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${programsHtml}
+        </tbody>
+      </table>
+    </section>`;
+
+    console.log(`[fetchProgramsFromAPI] Generated ${htmlOutput.length} characters of HTML`);
+    return htmlOutput;
+  } catch (error) {
+    console.error("[fetchProgramsFromAPI] Error:", error);
+    throw new Error(
+      `Failed to fetch programs from API: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+}
+
+/**
  * Get browser configuration for current environment
  */
 async function getBrowserConfig() {

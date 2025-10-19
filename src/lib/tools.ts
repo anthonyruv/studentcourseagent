@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import {
-  scrapePrograms,
+  fetchProgramsFromAPI,
   scrapeProgramDetails,
   searchCourse,
 } from "./scraper";
@@ -118,11 +118,10 @@ export const listProgramsTool = tool({
   // @ts-expect-error - AI SDK type inference issue
   execute: async () => {
     try {
-      console.log(`[Tool:listPrograms] Fetching all programs in single browser session...`);
+      console.log(`[Tool:listPrograms] Fetching programs from API...`);
 
-      // Use scrapePrograms() which keeps browser open and navigates sequentially
-      // This is more natural and less likely to trigger bot detection
-      const allContent = await scrapePrograms();
+      // Use direct API call instead of Puppeteer - much faster and more reliable!
+      const allContent = await fetchProgramsFromAPI();
 
       console.log(`[Tool:listPrograms] Successfully fetched all programs`);
 
