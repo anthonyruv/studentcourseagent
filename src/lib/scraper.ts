@@ -268,6 +268,17 @@ export async function scrapePrograms(): Promise<string> {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
     );
 
+    // Intercept network requests to find API endpoints
+    const apiCalls: string[] = [];
+    await page.setRequestInterception(true);
+    page.on('request', (request) => {
+      const url = request.url();
+      if (url.includes('api') || url.includes('json') || url.includes('programs')) {
+        apiCalls.push(`${request.method()} ${url}`);
+      }
+      request.continue();
+    });
+
     let allContent: string[] = [];
     let currentPage = 1;
     let hasMorePages = true;
@@ -277,10 +288,44 @@ export async function scrapePrograms(): Promise<string> {
       console.log(`[scrapePrograms] Navigating to page ${currentPage}: ${url}`);
 
       await page.goto(url, {
-        waitUntil: "networkidle2",
-        timeout: 30000,
+        waitUntil: "networkidle0",
+        timeout: 60000,
       });
-      console.log(`[scrapePrograms] Page ${currentPage} loaded successfully`);
+      console.log(`[scrapePrograms] Page ${currentPage} network idle`);
+
+      // Debug: Check what's on the page
+      const pageStructure = await page.evaluate(() => {
+        return {
+          hasTable: !!document.querySelector('table'),
+          hasTr: !!document.querySelector('table tbody tr'),
+          noResults: document.querySelector('[role="status"]')?.textContent?.trim(),
+          bodyLength: document.body.innerHTML.length,
+          title: document.title,
+        };
+      });
+      console.log(`[scrapePrograms] Page ${currentPage} structure:`, JSON.stringify(pageStructure));
+
+      // Take screenshot for debugging (only on first page, only in production)
+      if (currentPage === 1 && process.env.NODE_ENV !== "development") {
+        try {
+          const screenshotBuffer = await page.screenshot({
+            path: '/tmp/puppeteer-debug.png',
+            fullPage: true
+          });
+          console.log(`[scrapePrograms] Screenshot saved to /tmp/puppeteer-debug.png (${screenshotBuffer.length} bytes)`);
+        } catch (err) {
+          console.log(`[scrapePrograms] Could not save screenshot:`, err);
+        }
+      }
+
+      // Wait for table to load
+      try {
+        await page.waitForSelector('table tbody tr', { timeout: 15000 });
+        console.log(`[scrapePrograms] Page ${currentPage} table loaded`);
+      } catch (error) {
+        console.log(`[scrapePrograms] Page ${currentPage} - No table found, waiting extra time...`);
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
 
       // Get the main content and check for pagination
       const pageData = await page.evaluate(() => {
@@ -288,7 +333,8 @@ export async function scrapePrograms(): Promise<string> {
           document.querySelector("main") ||
           document.querySelector("#main") ||
           document.body;
-        const content = main.innerText;
+        // USE innerHTML NOT innerText - we need the HTML tags!
+        const content = main.innerHTML;
 
         // Check if there's a next page button/link
         const nextButton =
@@ -330,6 +376,7 @@ export async function scrapePrograms(): Promise<string> {
     console.log(
       `[scrapePrograms] Total content length: ${combinedContent.length} characters`
     );
+    console.log(`[scrapePrograms] API calls detected:`, JSON.stringify(apiCalls));
     return combinedContent;
   } catch (error) {
     console.error("[scrapePrograms] Fatal error:", error);
