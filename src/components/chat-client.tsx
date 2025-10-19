@@ -72,13 +72,25 @@ export function ConversationPromptInput() {
             const textContent = m.parts
               ?.filter((part: any) => part.type === "text")
               .map((part: any) => part.text)
-              .join("");
+              .join(" "); // Add space between text parts from different steps
 
             const toolCalls =
               m.parts?.filter((part: any) => part.type === "tool-call") || [];
 
             const toolResults =
               m.parts?.filter((part: any) => part.type === "tool-result") || [];
+
+            // Debug: Log messages to see structure
+            if (m.role === "assistant") {
+              console.log("[ChatClient] Assistant message parts:", {
+                id: m.id,
+                partsCount: m.parts?.length,
+                textParts: m.parts?.filter((p: any) => p.type === "text").length,
+                toolCallParts: toolCalls.length,
+                toolResultParts: toolResults.length,
+                parts: m.parts,
+              });
+            }
 
             return (
               <div

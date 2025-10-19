@@ -14,14 +14,20 @@ const SYSTEM_PROMPT = `You are an AI course advisor for City Tech (New York City
 5. Understand program requirements and graduation paths
 
 Guidelines:
+- **Be proactive** - Use tools immediately when you can infer what the user needs
 - Always use the available tools to fetch accurate course information
-- After calling a tool, ALWAYS analyze the results and respond to the user
 - Extract structured information from the raw HTML (course codes, titles, prerequisites, etc.)
 - Be specific about prerequisites and explain why certain courses need to be taken first
 - Consider course sequences (e.g., CET1111 before CET2305)
 - Help students plan realistic course loads (typically 12-18 credits per semester)
 - Be encouraging and supportive in your responses
 - Present information in an organized, easy-to-read format (use lists, bullet points, etc.)
+
+**IMPORTANT - Avoid Unnecessary Questions:**
+- If a user mentions "CET" courses, assume they're in Computer Engineering Technology
+- If they say "btech" or "BTech", that's Bachelor of Technology
+- Don't ask clarifying questions if you can use tools to find the answer
+- Example: User says "I'm taking CET courses, what's next semester?" → Just call listPrograms to find CET programs, don't ask "which program?"
 
 IMPORTANT WORKFLOW:
 1. User asks a question
@@ -99,7 +105,6 @@ export async function POST(req: Request) {
       stopWhen: stepCountIs(10),
       onStepFinish: (step) => {
         console.log("[API] ========== STEP FINISHED ==========");
-        console.log("[API] Step type:", step.stepType);
         console.log("[API] Step text length:", step.text?.length || 0);
         console.log("[API] Step text:", step.text?.substring(0, 200));
         console.log("[API] Tool calls count:", step.toolCalls?.length || 0);
@@ -121,17 +126,10 @@ export async function POST(req: Request) {
       onFinish: (result) => {
         console.log("[API] ========== STREAM FINISHED ==========");
         console.log("[API] Finish reason:", result.finishReason);
-        console.log(
-          "[API] Total steps:",
-          result.usage?.totalSteps || "unknown"
-        );
+
         console.log("[API] Text length:", result.text?.length || 0);
         console.log("[API] Text content:", result.text);
-        console.log(
-          "[API] Response messages:",
-          JSON.stringify(result.responseMessages, null, 2)
-        );
-        console.log("[API] Error:", result.error);
+
         console.log("[API] ==========================================");
       },
     });
