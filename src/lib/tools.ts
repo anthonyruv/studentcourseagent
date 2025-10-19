@@ -114,7 +114,7 @@ export const getProgramCoursesTool = tool({
  */
 export const listProgramsTool = tool({
   description:
-    "List all available programs from the City Tech catalog. Use this when students ask to see available programs or majors. This tool fetches program data and YOU MUST then parse the results and present them to the user. Do not call this tool without planning to present the results immediately after.",
+    "Fetches all available programs from the City Tech catalog with their URLs. Use this when you need program information - either to list programs for the user OR to find a specific program's URL for further lookups.",
   parameters: z.object({}),
   // @ts-expect-error - AI SDK type inference issue
   execute: async () => {
@@ -134,21 +134,7 @@ export const listProgramsTool = tool({
         success: true,
         totalPages: 2,
         content: combinedContent,
-        instructions: `CRITICAL - YOU MUST NOW RESPOND TO THE USER:
-
-You just received the complete list of programs from 2 pages of the City Tech catalog.
-The 'content' field above contains all the raw program data separated by '=== PAGE 1 ===' and '=== PAGE 2 ===' markers.
-
-YOUR REQUIRED NEXT STEPS:
-1. Read and parse the 'content' field above to extract ALL programs
-2. Identify program names, types (AAS, BTech, Certificate, etc.), and URLs
-3. Organize them in a user-friendly format
-4. Create a comprehensive, well-formatted message showing all programs
-5. SEND THAT MESSAGE TO THE USER NOW
-
-The user asked to see programs and is waiting for your response. You MUST present the programs before ending your turn.
-
-DO NOT just call this tool and stop. DO NOT give an empty response. Parse the content and show the user the programs!`,
+        note: "This HTML contains all programs with links. Parse to find program URLs (in <a href='/programs/XXX'> tags) or to list programs for the user if they asked for it.",
       };
     } catch (error) {
       console.error(`[Tool:listPrograms] Error fetching programs:`, error);
