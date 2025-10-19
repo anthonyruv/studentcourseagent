@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowRight, LoaderIcon, Square } from "lucide-react";
 import { Loader } from "@/components/ui/loader";
 import { Tool, type ToolPart } from "@/components/ui/tool";
+import { Streamdown } from "streamdown";
 
 // Helper function to get friendly tool name for loading states
 function getToolLoadingMessage(toolName: string): string {
@@ -114,7 +115,11 @@ export function ConversationPromptInput() {
                         : "text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
                     }`}
                   >
-                    <div className="whitespace-pre-wrap">{textContent}</div>
+                    {m.role === "user" ? (
+                      <div className="whitespace-pre-wrap">{textContent}</div>
+                    ) : (
+                      <Streamdown>{textContent}</Streamdown>
+                    )}
                   </div>
                 )}
               </div>
