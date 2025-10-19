@@ -26,7 +26,7 @@ export function ConversationPromptInput() {
   const isLoading = status === "submitted" || status === "streaming";
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-screen flex-col overflow-hidden">
       {/* Messages */}
       <div className="flex-1 overflow-y-auto p-4">
         <div className="mx-auto max-w-2xl space-y-4">
