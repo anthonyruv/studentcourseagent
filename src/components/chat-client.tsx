@@ -1,7 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   PromptInput,
   PromptInputAction,
@@ -17,6 +17,7 @@ import {
   ChatContainerRoot,
   ChatContainerContent,
 } from "@/components/ui/chat-container";
+import { ScrollButton } from "@/components/ui/scroll-button";
 
 // Helper function to get friendly tool name for loading states
 function getToolLoadingMessage(toolName: string): string {
@@ -57,6 +58,7 @@ function convertToToolPart(toolCall: any, toolResult?: any): ToolPart {
 export function ConversationPromptInput() {
   const [input, setInput] = useState("");
   const { messages, sendMessage, status } = useChat();
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const handleSubmit = () => {
     if (!input.trim()) return;
@@ -70,8 +72,9 @@ export function ConversationPromptInput() {
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       {/* Messages */}
-      <ChatContainerRoot className="flex-1 p-4">
-        <ChatContainerContent className="mx-auto max-w-2xl space-y-4">
+      <div ref={containerRef} className="relative flex-1 overflow-auto">
+        <ChatContainerRoot className="h-full p-4">
+          <ChatContainerContent className="mx-auto max-w-2xl space-y-4">
           {messages.map((m) => {
             const textContent = m.parts
               ?.filter((part: any) => part.type === "text")
@@ -171,8 +174,12 @@ export function ConversationPromptInput() {
               </div>
             </div>
           )}
-        </ChatContainerContent>
-      </ChatContainerRoot>
+          </ChatContainerContent>
+          <div className="absolute right-7 bottom-4">
+            <ScrollButton className="shadow-sm" />
+          </div>
+        </ChatContainerRoot>
+      </div>
 
       {/* Input */}
       <div className="p-4">
