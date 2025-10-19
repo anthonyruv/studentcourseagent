@@ -1,206 +1,76 @@
 "use client";
 
-import { ChatContainerContent, ChatContainerRoot } from "./ui/chat-container";
-import {
-  Message,
-  MessageAction,
-  MessageActions,
-  MessageContent,
-} from "./ui/message";
-import { Button } from "./ui/button";
-import { cn } from "../lib/utils";
-import {
-  Copy,
-  Pencil,
-  ThumbsDown,
-  ThumbsUp,
-  Trash,
-} from "lucide-react";
+import { useChat } from "@ai-sdk/react";
 import { useState } from "react";
-import { PromptInputMistralAI } from "./mistralai";
 
-const messages = [
-  {
-    id: 1,
-    role: "user",
-    content: "Hello! Can you help me with a coding question?",
-  },
-  {
-    id: 2,
-    role: "assistant",
-    content:
-      "Of course! I'd be happy to help with your coding question. What would you like to know?",
-  },
-  {
-    id: 3,
-    role: "user",
-    content: "How do I create a responsive layout with CSS Grid?",
-  },
-  {
-    id: 4,
-    role: "assistant",
-    content:
-      "Creating a responsive layout with CSS Grid is straightforward. Here's a basic example:\n\n```css\n.container {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));\n  gap: 1rem;\n}\n```\n\nThis creates a grid where:\n- Columns automatically fit as many as possible\n- Each column is at least 250px wide\n- Columns expand to fill available space\n- There's a 1rem gap between items\n\nWould you like me to explain more about how this works?",
-  },
-  {
-    id: 5,
-    role: "user",
-    content: "What is the capital of France?",
-  },
-  {
-    id: 6,
-    role: "assistant",
-    content: "The capital of France is Paris.",
-  },
-];
+export function ConversationPromptInput() {
+  const [input, setInput] = useState("");
+  const { messages, sendMessage, status } = useChat();
 
-function ConversationPromptInput() {
-  const [prompt, setPrompt] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [chatMessages, setChatMessages] = useState(messages);
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!input.trim()) return;
 
-  const handleSubmit = () => {
-    if (!prompt.trim()) return;
-
-    setPrompt("");
-    setIsLoading(true);
-
-    // Add user message immediately
-    const newUserMessage = {
-      id: chatMessages.length + 1,
-      role: "user",
-      content: prompt.trim(),
-    };
-
-    setChatMessages([...chatMessages, newUserMessage]);
-
-    // Simulate API response
-    setTimeout(() => {
-      const assistantResponse = {
-        id: chatMessages.length + 2,
-        role: "assistant",
-        content: `This is a response to: "${prompt.trim()}"`,
-      };
-
-      setChatMessages((prev) => [...prev, assistantResponse]);
-      setIsLoading(false);
-    }, 1500);
+    sendMessage({ text: input.trim() });
+    setInput("");
   };
 
+  const isLoading = status === "submitted" || status === "streaming";
+
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      <ChatContainerRoot className="relative flex-1 space-y-0 overflow-y-auto px-4 py-12">
-        <ChatContainerContent className="space-y-12 px-4 py-12">
-          {chatMessages.map((message, index) => {
-            const isAssistant = message.role === "assistant";
-            const isLastMessage = index === chatMessages.length - 1;
+    <div className="flex h-screen flex-col">
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="mx-auto max-w-2xl space-y-4">
+          {messages.map((m) => {
+            const content = m.parts
+              ?.filter((part: any) => part.type === "text")
+              .map((part: any) => part.text)
+              .join("");
 
             return (
-              <Message
-                key={message.id}
-                className={cn(
-                  "mx-auto flex w-full max-w-3xl flex-col gap-2 px-0 md:px-6",
-                  isAssistant ? "items-start" : "items-end"
-                )}
+              <div
+                key={m.id}
+                className={`flex ${
+                  m.role === "user" ? "justify-end" : "justify-start"
+                }`}
               >
-                {isAssistant ? (
-                  <div className="group flex w-full flex-col gap-0">
-                    <MessageContent
-                      className="text-foreground prose w-full flex-1 rounded-lg bg-transparent p-0"
-                      markdown
-                    >
-                      {message.content}
-                    </MessageContent>
-                    <MessageActions
-                      className={cn(
-                        "-ml-2.5 flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100",
-                        isLastMessage && "opacity-100"
-                      )}
-                    >
-                      <MessageAction tooltip="Edit" delayDuration={100}>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="rounded-full"
-                        >
-                          <Copy />
-                        </Button>
-                      </MessageAction>
-                      <MessageAction tooltip="Upvote" delayDuration={100}>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="rounded-full"
-                        >
-                          <ThumbsUp />
-                        </Button>
-                      </MessageAction>
-                      <MessageAction tooltip="Downvote" delayDuration={100}>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="rounded-full"
-                        >
-                          <ThumbsDown />
-                        </Button>
-                      </MessageAction>
-                    </MessageActions>
-                  </div>
-                ) : (
-                  <div className="group flex flex-col items-end gap-1">
-                    <MessageContent className="bg-muted text-primary max-w-[85%] rounded-3xl px-5 py-2.5 sm:max-w-[75%]">
-                      {message.content}
-                    </MessageContent>
-                    <MessageActions
-                      className={cn(
-                        "flex gap-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
-                      )}
-                    >
-                      <MessageAction tooltip="Edit" delayDuration={100}>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="rounded-full"
-                        >
-                          <Pencil />
-                        </Button>
-                      </MessageAction>
-                      <MessageAction tooltip="Delete" delayDuration={100}>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="rounded-full"
-                        >
-                          <Trash />
-                        </Button>
-                      </MessageAction>
-                      <MessageAction tooltip="Copy" delayDuration={100}>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="rounded-full"
-                        >
-                          <Copy />
-                        </Button>
-                      </MessageAction>
-                    </MessageActions>
-                  </div>
-                )}
-              </Message>
+                <div
+                  className={`rounded-lg px-4 py-2 max-w-[80%] ${
+                    m.role === "user"
+                      ? "bg-blue-600 text-white"
+                      : "bg-gray-200 text-gray-900 dark:bg-gray-800 dark:text-gray-100"
+                  }`}
+                >
+                  <div className="whitespace-pre-wrap">{content}</div>
+                </div>
+              </div>
             );
           })}
-        </ChatContainerContent>
-      </ChatContainerRoot>
-      <div className="inset-x-0 bottom-0 mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 md:px-5 md:pb-5">
-        <PromptInputMistralAI
-          isLoading={isLoading}
-          value={prompt}
-          onValueChange={setPrompt}
-          onSubmit={handleSubmit}
-        />
+        </div>
+      </div>
+
+      {/* Input */}
+      <div className="border-t p-4">
+        <form onSubmit={handleSubmit} className="mx-auto max-w-2xl">
+          <div className="flex gap-2">
+            <input
+              className="flex-1 rounded-lg border border-gray-300 px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600 dark:bg-gray-800 dark:border-gray-700"
+              value={input}
+              placeholder="Say something..."
+              onChange={(e) => setInput(e.target.value)}
+              disabled={isLoading}
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+              disabled={isLoading}
+            >
+              Send
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
 }
-
-export { ConversationPromptInput };
