@@ -67,6 +67,26 @@ export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
 
     const page = await browser.newPage();
 
+    // Aggressive anti-detection measures
+    await page.evaluateOnNewDocument(() => {
+      // Remove webdriver flag
+      Object.defineProperty(navigator, 'webdriver', {
+        get: () => false,
+      });
+
+      // Mock chrome object
+      (window as any).chrome = {
+        runtime: {},
+      };
+
+      // Mock permissions
+      const originalQuery = window.navigator.permissions.query;
+      window.navigator.permissions.query = (parameters: any) =>
+        parameters.name === 'notifications'
+          ? Promise.resolve({ state: Notification.permission } as PermissionStatus)
+          : originalQuery(parameters);
+    });
+
     // Set viewport - critical for proper rendering
     await page.setViewport({ width: 1920, height: 1080 });
 
@@ -78,6 +98,17 @@ export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
     // Set longer timeout for serverless environments
     page.setDefaultNavigationTimeout(60000);
 
+    // Intercept network requests to log API calls
+    const apiCalls: string[] = [];
+    await page.setRequestInterception(true);
+    page.on('request', (request) => {
+      const url = request.url();
+      if (url.includes('api') || url.includes('json') || url.includes('programs')) {
+        apiCalls.push(`${request.method()} ${url}`);
+      }
+      request.continue();
+    });
+
     const url = `https://citytech.catalog.cuny.edu/programs?page=${pageNumber}`;
     console.log(`[scrapeProgramsPage] Navigating to ${url}`);
 
@@ -87,6 +118,20 @@ export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
       timeout: 60000,
     });
     console.log(`[scrapeProgramsPage] Page ${pageNumber} network idle`);
+    console.log(`[scrapeProgramsPage] API calls detected:`, JSON.stringify(apiCalls));
+
+    // Debug: Check what selectors are available
+    const availableSelectors = await page.evaluate(() => {
+      return {
+        hasTable: !!document.querySelector('table'),
+        hasTbody: !!document.querySelector('table tbody'),
+        hasTr: !!document.querySelector('table tbody tr'),
+        hasRoleRow: !!document.querySelectorAll('[role="row"]').length,
+        tableCount: document.querySelectorAll('table').length,
+        noResults: document.querySelector('[role="status"]')?.textContent?.trim(),
+      };
+    });
+    console.log(`[scrapeProgramsPage] Debug - Page structure:`, JSON.stringify(availableSelectors));
 
     // Wait for the programs table/list to appear - this ensures JS has executed
     try {
@@ -98,6 +143,16 @@ export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
       console.log(`[scrapeProgramsPage] No program table found, waiting extra time for JS...`);
       // Give extra time for JS to execute
       await new Promise((resolve) => setTimeout(resolve, 3000));
+
+      // Check again after waiting
+      const secondCheck = await page.evaluate(() => {
+        return {
+          hasTable: !!document.querySelector('table'),
+          hasTr: !!document.querySelector('table tbody tr'),
+          noResults: document.querySelector('[role="status"]')?.textContent?.trim(),
+        };
+      });
+      console.log(`[scrapeProgramsPage] Debug - After wait:`, JSON.stringify(secondCheck));
     }
 
     console.log(`[scrapeProgramsPage] Page ${pageNumber} fully loaded`);
@@ -186,6 +241,26 @@ export async function scrapePrograms(): Promise<string> {
     console.log("[scrapePrograms] Browser launched successfully");
 
     const page = await browser.newPage();
+
+    // Aggressive anti-detection measures
+    await page.evaluateOnNewDocument(() => {
+      // Remove webdriver flag
+      Object.defineProperty(navigator, 'webdriver', {
+        get: () => false,
+      });
+
+      // Mock chrome object
+      (window as any).chrome = {
+        runtime: {},
+      };
+
+      // Mock permissions
+      const originalQuery = window.navigator.permissions.query;
+      window.navigator.permissions.query = (parameters: any) =>
+        parameters.name === 'notifications'
+          ? Promise.resolve({ state: Notification.permission } as PermissionStatus)
+          : originalQuery(parameters);
+    });
 
     // Set viewport and user agent for proper rendering
     await page.setViewport({ width: 1920, height: 1080 });

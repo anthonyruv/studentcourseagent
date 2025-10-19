@@ -2,7 +2,6 @@ import { tool } from "ai";
 import { z } from "zod";
 import {
   scrapePrograms,
-  scrapeProgramsPage,
   scrapeProgramDetails,
   searchCourse,
 } from "./scraper";
@@ -119,21 +118,17 @@ export const listProgramsTool = tool({
   // @ts-expect-error - AI SDK type inference issue
   execute: async () => {
     try {
-      console.log(`[Tool:listPrograms] Fetching pages 1 and 2...`);
+      console.log(`[Tool:listPrograms] Fetching all programs in single browser session...`);
 
-      // Fetch both pages
-      const page1 = await scrapeProgramsPage(1);
-      const page2 = await scrapeProgramsPage(2);
+      // Use scrapePrograms() which keeps browser open and navigates sequentially
+      // This is more natural and less likely to trigger bot detection
+      const allContent = await scrapePrograms();
 
-      console.log(`[Tool:listPrograms] Successfully fetched both pages`);
-
-      // Combine content from both pages
-      const combinedContent = `=== PAGE 1 ===\n${page1.content}\n\n=== PAGE 2 ===\n${page2.content}`;
+      console.log(`[Tool:listPrograms] Successfully fetched all programs`);
 
       return {
         success: true,
-        totalPages: 2,
-        content: combinedContent,
+        content: allContent,
         note: "This HTML contains all programs with links. Parse to find program URLs (in <a href='/programs/XXX'> tags) or to list programs for the user if they asked for it.",
       };
     } catch (error) {
