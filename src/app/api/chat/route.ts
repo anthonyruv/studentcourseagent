@@ -73,15 +73,75 @@ CRITICAL: The programUrl parameter is REQUIRED and must be a valid URL string st
 IMPORTANT: Reuse data from previous tool calls in the conversation when possible. Don't call listPrograms multiple times if you already have the program list.`;
 
 export async function POST(req: Request) {
-  const { messages }: { messages: UIMessage[] } = await req.json();
+  try {
+    const { messages }: { messages: UIMessage[] } = await req.json();
 
-  const result = streamText({
-    model: google("gemini-2.5-pro"),
-    system: SYSTEM_PROMPT,
-    messages: convertToModelMessages(messages),
-    tools,
-    stopWhen: stepCountIs(10), // Allow AI to call tools and then generate responses based on results
-  });
+    console.log(
+      "[API] Received chat request with",
+      messages.length,
+      "messages"
+    );
+    console.log(
+      "[API] Last message:",
+      JSON.stringify(messages[messages.length - 1], null, 2)
+    );
 
-  return result.toUIMessageStreamResponse();
+    const convertedMessages = convertToModelMessages(messages);
+    console.log(
+      "[API] Converted messages:",
+      JSON.stringify(convertedMessages, null, 2)
+    );
+    console.log("[API] Tools available:", Object.keys(tools));
+    console.log("[API] Model:", "gemini-2.5-pro");
+
+    const result = streamText({
+      model: google("gemini-2.5-flash"),
+      system: SYSTEM_PROMPT,
+      messages: convertedMessages,
+      tools,
+      stopWhen: stepCountIs(10),
+      onStepFinish: (step) => {
+        console.log("[API] ========== STEP FINISHED ==========");
+        console.log("[API] Step type:", step.stepType);
+        console.log("[API] Step text length:", step.text?.length || 0);
+        console.log("[API] Step text:", step.text?.substring(0, 200));
+        console.log("[API] Tool calls count:", step.toolCalls?.length || 0);
+        if (step.toolCalls && step.toolCalls.length > 0) {
+          console.log(
+            "[API] Tool calls:",
+            JSON.stringify(step.toolCalls, null, 2)
+          );
+        }
+        if (step.toolResults && step.toolResults.length > 0) {
+          console.log(
+            "[API] Tool results:",
+            JSON.stringify(step.toolResults, null, 2)
+          );
+        }
+        console.log("[API] Finish reason:", step.finishReason);
+        console.log("[API] ====================================");
+      },
+      onFinish: (result) => {
+        console.log("[API] ========== STREAM FINISHED ==========");
+        console.log("[API] Finish reason:", result.finishReason);
+        console.log(
+          "[API] Total steps:",
+          result.usage?.totalSteps || "unknown"
+        );
+        console.log("[API] Text length:", result.text?.length || 0);
+        console.log("[API] Text content:", result.text);
+        console.log(
+          "[API] Response messages:",
+          JSON.stringify(result.responseMessages, null, 2)
+        );
+        console.log("[API] Error:", result.error);
+        console.log("[API] ==========================================");
+      },
+    });
+
+    return result.toUIMessageStreamResponse();
+  } catch (error) {
+    console.error("[API] Fatal error:", error);
+    throw error;
+  }
 }

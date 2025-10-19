@@ -106,6 +106,23 @@ export function ConversationPromptInput() {
                     </div>
                   )}
 
+                {/* Tool calls - SHOW THEM! */}
+                {toolCalls.length > 0 && (
+                  <div className="mb-2 space-y-2">
+                    {toolCalls.map((toolCall: any) => {
+                      const matchingResult = toolResults.find(
+                        (tr: any) => tr.toolCallId === toolCall.toolCallId
+                      );
+                      return (
+                        <Tool
+                          key={toolCall.toolCallId}
+                          toolPart={convertToToolPart(toolCall, matchingResult)}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+
                 {/* Text content */}
                 {textContent && (
                   <div

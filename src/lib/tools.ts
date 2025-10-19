@@ -106,54 +106,7 @@ export const getProgramCoursesTool = tool({
   },
 });
 
-/**
- * Tool to check if a student can take a course based on completed courses
- */
-export const checkCourseEligibilityTool = tool({
-  description:
-    "Check if a student is eligible to take a specific course based on their completed courses. This tool fetches the course info and you determine if prerequisites/corequisites are met.",
-  parameters: z.object({
-    targetCourse: z
-      .string()
-      .describe("The course code the student wants to take (e.g., CET2305)"),
-    completedCourses: z
-      .array(z.string())
-      .describe(
-        "Array of course codes the student has already completed (e.g., ['CET1111', 'ENG1101'])"
-      ),
-  }),
-  // @ts-expect-error - AI SDK type inference issue
-  execute: async ({ targetCourse, completedCourses }) => {
-    try {
-      console.log(
-        `[Tool:checkCourseEligibility] Checking eligibility for ${targetCourse}`
-      );
-      const content = await searchCourse(targetCourse);
-
-      console.log(
-        `[Tool:checkCourseEligibility] Successfully fetched course content`
-      );
-      return {
-        targetCourse,
-        completedCourses,
-        content,
-        instructions:
-          "Parse the course content to find prerequisites and corequisites, then determine if the student with the completed courses listed is eligible to take this course.",
-      };
-    } catch (error) {
-      console.error(
-        `[Tool:checkCourseEligibility] Error checking eligibility:`,
-        error
-      );
-      return {
-        error: true,
-        message: `Failed to check course eligibility: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      };
-    }
-  },
-});
+// REMOVED: checkCourseEligibility - too complex, model can determine eligibility itself by using getCourseInfo
 
 /**
  * Tool to list all programs
@@ -215,6 +168,5 @@ DO NOT just call this tool and stop. DO NOT give an empty response. Parse the co
 export const tools = {
   getCourseInfo: getCourseInfoTool,
   getProgramCourses: getProgramCoursesTool,
-  checkCourseEligibility: checkCourseEligibilityTool,
   listPrograms: listProgramsTool,
 };

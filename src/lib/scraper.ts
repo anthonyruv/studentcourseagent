@@ -33,7 +33,9 @@ async function getBrowserConfig() {
   } catch (error) {
     console.error("[Scraper] Error getting browser config:", error);
     throw new Error(
-      `Failed to configure browser: ${error instanceof Error ? error.message : String(error)}`
+      `Failed to configure browser: ${
+        error instanceof Error ? error.message : String(error)
+      }`
     );
   }
 }
@@ -50,7 +52,9 @@ export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
   let browser: Browser | null = null;
 
   try {
-    console.log(`[scrapeProgramsPage] Starting to scrape page ${pageNumber}...`);
+    console.log(
+      `[scrapeProgramsPage] Starting to scrape page ${pageNumber}...`
+    );
     const config = await getBrowserConfig();
     console.log("[scrapeProgramsPage] Launching browser...");
     browser = await puppeteer.launch(config);
@@ -68,43 +72,63 @@ export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
 
     // Get the main content (HTML) and pagination information
     const pageData = await page.evaluate(() => {
-      const main = document.querySelector('main') || document.querySelector('#main') || document.body;
+      const main =
+        document.querySelector("main") ||
+        document.querySelector("#main") ||
+        document.body;
       const content = main.innerHTML; // Return HTML instead of innerText so AI can see links
 
       // Extract pagination information that the AI can analyze
-      const paginationDiv = document.querySelector('.pagination') ||
-                           document.querySelector('[role="navigation"][aria-label*="pagination" i]') ||
-                           document.querySelector('.pager');
+      const paginationDiv =
+        document.querySelector(".pagination") ||
+        document.querySelector(
+          '[role="navigation"][aria-label*="pagination" i]'
+        ) ||
+        document.querySelector(".pager");
 
-      let paginationText = '';
+      let paginationText = "";
       if (paginationDiv) {
         paginationText = (paginationDiv as HTMLElement).innerText;
       }
 
       // Also look for page number indicators in the content
-      const pageNumbers = document.querySelectorAll('.page-link, .page-item, [class*="page"]');
-      const pageNumbersText = Array.from(pageNumbers).map(el => el.textContent?.trim()).filter(Boolean).join(' ');
+      const pageNumbers = document.querySelectorAll(
+        '.page-link, .page-item, [class*="page"]'
+      );
+      const pageNumbersText = Array.from(pageNumbers)
+        .map((el) => el.textContent?.trim())
+        .filter(Boolean)
+        .join(" ");
 
       return {
         content,
-        paginationInfo: paginationText || pageNumbersText || 'No pagination information found'
+        paginationInfo:
+          paginationText ||
+          pageNumbersText ||
+          "No pagination information found",
       };
     });
 
     await page.close();
 
-    console.log(`[scrapeProgramsPage] Page ${pageNumber}: Extracted ${pageData.content.length} characters`);
-    console.log(`[scrapeProgramsPage] Pagination info: ${pageData.paginationInfo}`);
+    console.log(
+      `[scrapeProgramsPage] Page ${pageNumber}: Extracted ${pageData.content.length} characters`
+    );
+    console.log(
+      `[scrapeProgramsPage] Pagination info: ${pageData.paginationInfo}`
+    );
 
     return {
       content: pageData.content,
       currentPage: pageNumber,
-      paginationInfo: pageData.paginationInfo
+      paginationInfo: pageData.paginationInfo,
     };
   } catch (error) {
     console.error("[scrapeProgramsPage] Fatal error:", error);
     throw new Error(
-      `Failed to scrape programs page ${pageNumber}: ${error instanceof Error ? error.message : String(error)}`
+      `Failed to scrape programs page ${pageNumber}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
     );
   } finally {
     if (browser) {
@@ -146,25 +170,33 @@ export async function scrapePrograms(): Promise<string> {
 
       // Get the main content and check for pagination
       const pageData = await page.evaluate(() => {
-        const main = document.querySelector('main') || document.querySelector('#main') || document.body;
+        const main =
+          document.querySelector("main") ||
+          document.querySelector("#main") ||
+          document.body;
         const content = main.innerText;
 
         // Check if there's a next page button/link
-        const nextButton = document.querySelector('a[rel="next"]') ||
-                          document.querySelector('.next') ||
-                          document.querySelector('[aria-label*="next" i]');
+        const nextButton =
+          document.querySelector('a[rel="next"]') ||
+          document.querySelector(".next") ||
+          document.querySelector('[aria-label*="next" i]');
 
         return {
           content,
-          hasNext: !!nextButton && !nextButton.classList.contains('disabled')
+          hasNext: !!nextButton && !nextButton.classList.contains("disabled"),
         };
       });
 
-      console.log(`[scrapePrograms] Page ${currentPage}: Extracted ${pageData.content.length} characters`);
+      console.log(
+        `[scrapePrograms] Page ${currentPage}: Extracted ${pageData.content.length} characters`
+      );
       allContent.push(pageData.content);
 
       if (!pageData.hasNext) {
-        console.log(`[scrapePrograms] No more pages found after page ${currentPage}`);
+        console.log(
+          `[scrapePrograms] No more pages found after page ${currentPage}`
+        );
         hasMorePages = false;
       } else {
         currentPage++;
@@ -179,14 +211,18 @@ export async function scrapePrograms(): Promise<string> {
     }
 
     await page.close();
-    const combinedContent = allContent.join('\n\n=== NEXT PAGE ===\n\n');
+    const combinedContent = allContent.join("\n\n=== NEXT PAGE ===\n\n");
     console.log(`[scrapePrograms] Total pages scraped: ${currentPage}`);
-    console.log(`[scrapePrograms] Total content length: ${combinedContent.length} characters`);
+    console.log(
+      `[scrapePrograms] Total content length: ${combinedContent.length} characters`
+    );
     return combinedContent;
   } catch (error) {
     console.error("[scrapePrograms] Fatal error:", error);
     throw new Error(
-      `Failed to scrape programs: ${error instanceof Error ? error.message : String(error)}`
+      `Failed to scrape programs: ${
+        error instanceof Error ? error.message : String(error)
+      }`
     );
   } finally {
     if (browser) {
@@ -197,12 +233,13 @@ export async function scrapePrograms(): Promise<string> {
   }
 }
 
-
 /**
  * Scrapes course details for a specific program
  * Returns raw page content for AI to parse
  */
-export async function scrapeProgramDetails(programUrl: string): Promise<string> {
+export async function scrapeProgramDetails(
+  programUrl: string
+): Promise<string> {
   let browser: Browser | null = null;
   let page = null;
 
@@ -222,16 +259,23 @@ export async function scrapeProgramDetails(programUrl: string): Promise<string> 
     console.log("[scrapeProgramDetails] Page loaded successfully");
 
     const content = await page.evaluate(() => {
-      const main = document.querySelector('main') || document.querySelector('#main') || document.body;
+      const main =
+        document.querySelector("main") ||
+        document.querySelector("#main") ||
+        document.body;
       return main.innerText;
     });
 
-    console.log(`[scrapeProgramDetails] Extracted ${content.length} characters of content`);
+    console.log(
+      `[scrapeProgramDetails] Extracted ${content.length} characters of content`
+    );
     return content;
   } catch (error) {
     console.error("[scrapeProgramDetails] Fatal error:", error);
     throw new Error(
-      `Failed to scrape program details: ${error instanceof Error ? error.message : String(error)}`
+      `Failed to scrape program details: ${
+        error instanceof Error ? error.message : String(error)
+      }`
     );
   } finally {
     if (page) {
@@ -256,33 +300,105 @@ export async function searchCourse(courseCode: string): Promise<string> {
 
   try {
     console.log(`[searchCourse] Searching for course: ${courseCode}`);
+
+    // Format course code with space (e.g., "ENG1101" -> "ENG 1101")
+    let formattedCode = courseCode.trim();
+    if (!/\s/.test(formattedCode)) {
+      // No space found, add one between letters and numbers
+      formattedCode = formattedCode.replace(/([A-Z]+)(\d+)/, "$1 $2");
+    }
+    console.log(`[searchCourse] Formatted course code: ${formattedCode}`);
+
     const config = await getBrowserConfig();
     console.log("[searchCourse] Launching browser...");
     browser = await puppeteer.launch(config);
     console.log("[searchCourse] Browser launched successfully");
 
     page = await browser.newPage();
-    const searchUrl = `https://citytech.catalog.cuny.edu/search/?P=${encodeURIComponent(
-      courseCode
-    )}`;
-    console.log(`[searchCourse] Navigating to ${searchUrl}`);
+
+    // Set a longer default timeout
+    page.setDefaultNavigationTimeout(60000);
+
+    // Use the courses search URL with proper encoding
+    const searchUrl = `https://citytech.catalog.cuny.edu/courses?sortBy=code&cq=${encodeURIComponent(
+      formattedCode
+    )}&page=1`;
+    console.log(`[searchCourse] Navigating to search: ${searchUrl}`);
+
+    // Use domcontentloaded instead of networkidle2 - faster and more reliable
     await page.goto(searchUrl, {
-      waitUntil: "networkidle2",
-      timeout: 30000,
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
     });
-    console.log("[searchCourse] Page loaded successfully");
+    console.log("[searchCourse] Search page loaded successfully");
 
+    // Give the page extra time for any JavaScript to execute
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+
+    // Wait for search results to load (they may be dynamically rendered)
+    console.log("[searchCourse] Waiting for search results to appear...");
+    try {
+      await page.waitForSelector('a[href*="/courses/"]', {
+        timeout: 10000,
+      });
+      console.log("[searchCourse] Search results found");
+    } catch (error) {
+      console.log(
+        "[searchCourse] No course links found, adding extra delay..."
+      );
+      // Add extra delay to allow dynamic content to load
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+
+    // Extract the course page link from search results
+    const coursePageUrl = await page.evaluate(() => {
+      // Look for a link to the specific course page in the search results
+      const courseLink = document.querySelector('a[href*="/courses/"]');
+      if (courseLink) {
+        return (courseLink as HTMLAnchorElement).href;
+      }
+      return null;
+    });
+
+    if (!coursePageUrl) {
+      console.error(
+        "[searchCourse] No course page link found in search results"
+      );
+      throw new Error(`Course ${formattedCode} not found in search results`);
+    }
+
+    console.log(`[searchCourse] Found course page URL: ${coursePageUrl}`);
+    console.log(`[searchCourse] Navigating to course page...`);
+
+    // Navigate to the actual course page
+    await page.goto(coursePageUrl, {
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
+    });
+    console.log("[searchCourse] Course page loaded successfully");
+
+    // Give the page time to fully render
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+
+    // Get the course page content as HTML so AI can parse everything
     const content = await page.evaluate(() => {
-      const main = document.querySelector('main') || document.querySelector('#main') || document.body;
-      return main.innerText;
+      const main =
+        document.querySelector("main") ||
+        document.querySelector("#main") ||
+        document.body;
+      return main.innerHTML;
     });
 
-    console.log(`[searchCourse] Extracted ${content.length} characters of content`);
+    console.log(
+      `[searchCourse] Extracted ${content.length} characters of content`
+    );
     return content;
   } catch (error) {
     console.error("[searchCourse] Fatal error:", error);
     throw new Error(
-      `Failed to search for course ${courseCode}: ${error instanceof Error ? error.message : String(error)}`
+      `Failed to search for course ${courseCode}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
     );
   } finally {
     if (page) {
