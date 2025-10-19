@@ -13,6 +13,10 @@ import { ArrowRight, LoaderIcon, Square } from "lucide-react";
 import { Loader } from "@/components/ui/loader";
 import { Tool, type ToolPart } from "@/components/ui/tool";
 import { Streamdown } from "streamdown";
+import {
+  ChatContainerRoot,
+  ChatContainerContent,
+} from "@/components/ui/chat-container";
 
 // Helper function to get friendly tool name for loading states
 function getToolLoadingMessage(toolName: string): string {
@@ -66,8 +70,8 @@ export function ConversationPromptInput() {
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4">
-        <div className="mx-auto max-w-2xl space-y-4">
+      <ChatContainerRoot className="flex-1 p-4">
+        <ChatContainerContent className="mx-auto max-w-2xl space-y-4">
           {messages.map((m) => {
             const textContent = m.parts
               ?.filter((part: any) => part.type === "text")
@@ -167,8 +171,8 @@ export function ConversationPromptInput() {
               </div>
             </div>
           )}
-        </div>
-      </div>
+        </ChatContainerContent>
+      </ChatContainerRoot>
 
       {/* Input */}
       <div className="p-4">
