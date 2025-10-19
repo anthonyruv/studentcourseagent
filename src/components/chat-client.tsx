@@ -57,17 +57,23 @@ function convertToToolPart(toolCall: any, toolResult?: any): ToolPart {
 
 export function ConversationPromptInput() {
   const [input, setInput] = useState("");
-  const { messages, sendMessage, status } = useChat();
+  const { messages, sendMessage, status, stop } = useChat();
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const isLoading = status === "submitted" || status === "streaming";
+
   const handleSubmit = () => {
+    if (isLoading) {
+      // Stop the current generation
+      stop();
+      return;
+    }
+
     if (!input.trim()) return;
 
     sendMessage({ text: input.trim() });
     setInput("");
   };
-
-  const isLoading = status === "submitted" || status === "streaming";
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
@@ -207,7 +213,8 @@ export function ConversationPromptInput() {
                   size="icon"
                   aria-label={isLoading ? "Stop generation" : "Send message"}
                   className="h-10 w-10 rounded-none bg-[hsl(26_100%_92%)] p-1 text-[hsl(25_95%_53%)] hover:bg-[hsl(26_100%_92%)] hover:text-[hsl(25_95%_53%)] [&_svg]:size-5 [&_svg]:text-[hsl(25_95%_53%)] [&_svg]:hover:text-[hsl(25_95%_53%)]"
-                  disabled={!input.trim()}
+                  disabled={!isLoading && !input.trim()}
+                  onClick={handleSubmit}
                 >
                   {isLoading ? (
                     <Square className="fill-[hsl(25_95%_53%)]" />
