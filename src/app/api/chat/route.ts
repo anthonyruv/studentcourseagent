@@ -56,7 +56,21 @@ When a user asks to list all programs:
 3. Parse the combined content to extract all programs
 4. Present them to the user in a clear, organized format (grouped by type or alphabetically)
 
-The listPrograms tool handles pagination automatically, so you just need to parse and present the results.`;
+The listPrograms tool handles pagination automatically, so you just need to parse and present the results.
+
+GETTING PROGRAM COURSES:
+When a user asks about courses for a specific program:
+1. Check if you already have program URLs from a previous listPrograms call in this conversation
+   - If YES: Extract the URL from that previous data and skip to step 4
+   - If NO: Call the listPrograms tool to get the HTML content containing all program links
+2. Parse the HTML to find <a href="URL"> tags that match the program the user is asking about
+3. Extract the full URL from the href attribute (e.g., "https://citytech.catalog.cuny.edu/programs/AC-AAS")
+4. Call getProgramCourses with that exact URL as the programUrl parameter
+5. NEVER call getProgramCourses without a valid URL - if you can't find the URL, ask the user for clarification
+
+CRITICAL: The programUrl parameter is REQUIRED and must be a valid URL string starting with "https://". Do not call getProgramCourses without this parameter.
+
+IMPORTANT: Reuse data from previous tool calls in the conversation when possible. Don't call listPrograms multiple times if you already have the program list.`;
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();

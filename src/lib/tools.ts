@@ -58,12 +58,27 @@ export const getProgramCoursesTool = tool({
     programUrl: z
       .string()
       .describe(
-        "The full URL to the program page (e.g., 'https://citytech.catalog.cuny.edu/programs/AC-AAS'). You MUST first call listPrograms tool, then extract the correct program URL from the scraped HTML content in the results. Look for <a href='...'> tags containing links to /programs/program-name pages."
+        "The full URL to the program page (e.g., 'https://citytech.catalog.cuny.edu/programs/AC-AAS'). If you don't already have program URLs from a previous listPrograms call in this conversation, call listPrograms first to get the HTML content, then extract the URL from <a href='...'> tags."
       ),
   }),
   // @ts-expect-error - AI SDK type inference issue
   execute: async ({ programUrl }) => {
     try {
+      // Validate that programUrl was actually provided
+      if (
+        !programUrl ||
+        programUrl === "undefined" ||
+        typeof programUrl !== "string"
+      ) {
+        console.error(
+          `[Tool:getProgramCourses] Invalid or missing programUrl: ${programUrl}`
+        );
+        return {
+          error: true,
+          message: `ERROR: Missing or invalid program URL. You must provide a valid program URL. First call the listPrograms tool to get the HTML content with program links, then extract a URL like "https://citytech.catalog.cuny.edu/programs/AC-AAS" from the <a href="..."> tags, and pass that URL to this tool.`,
+        };
+      }
+
       console.log(
         `[Tool:getProgramCourses] Fetching program details for: ${programUrl}`
       );
