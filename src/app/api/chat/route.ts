@@ -2,8 +2,8 @@ import { google } from "@ai-sdk/google";
 import { convertToModelMessages, streamText, UIMessage, stepCountIs } from "ai";
 import { tools } from "@/lib/tools";
 
-// Allow streaming responses up to 30 seconds
-export const maxDuration = 30;
+// Allow streaming responses up to 60 seconds (needed for Puppeteer scraping)
+export const maxDuration = 60;
 
 const SYSTEM_PROMPT = `You are an AI course advisor for City Tech (New York City College of Technology). Your role is to help students:
 

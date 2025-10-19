@@ -28,7 +28,12 @@ async function getBrowserConfig() {
     return {
       executablePath: execPath,
       headless: chromium.headless,
-      args: chromium.args,
+      args: [
+        ...chromium.args,
+        '--disable-web-security',
+        '--disable-features=IsolateOrigins,site-per-process',
+        '--disable-blink-features=AutomationControlled',
+      ],
     };
   } catch (error) {
     console.error("[Scraper] Error getting browser config:", error);
@@ -62,28 +67,37 @@ export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
 
     const page = await browser.newPage();
 
+    // Set viewport - critical for proper rendering
+    await page.setViewport({ width: 1920, height: 1080 });
+
+    // Set user agent to avoid headless detection
+    await page.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
+    );
+
     // Set longer timeout for serverless environments
     page.setDefaultNavigationTimeout(60000);
 
     const url = `https://citytech.catalog.cuny.edu/programs?page=${pageNumber}`;
     console.log(`[scrapeProgramsPage] Navigating to ${url}`);
 
+    // Wait for networkidle0 to ensure all JS has executed
     await page.goto(url, {
-      waitUntil: "domcontentloaded",
+      waitUntil: "networkidle0",
       timeout: 60000,
     });
-    console.log(`[scrapeProgramsPage] Page ${pageNumber} DOM loaded`);
+    console.log(`[scrapeProgramsPage] Page ${pageNumber} network idle`);
 
     // Wait for the programs table/list to appear - this ensures JS has executed
     try {
       await page.waitForSelector('table tbody tr, [role="row"]', {
-        timeout: 10000,
+        timeout: 15000,
       });
       console.log(`[scrapeProgramsPage] Program data loaded`);
     } catch (error) {
       console.log(`[scrapeProgramsPage] No program table found, waiting extra time for JS...`);
       // Give extra time for JS to execute
-      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await new Promise((resolve) => setTimeout(resolve, 3000));
     }
 
     console.log(`[scrapeProgramsPage] Page ${pageNumber} fully loaded`);
@@ -172,6 +186,13 @@ export async function scrapePrograms(): Promise<string> {
     console.log("[scrapePrograms] Browser launched successfully");
 
     const page = await browser.newPage();
+
+    // Set viewport and user agent for proper rendering
+    await page.setViewport({ width: 1920, height: 1080 });
+    await page.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
+    );
+
     let allContent: string[] = [];
     let currentPage = 1;
     let hasMorePages = true;
@@ -269,6 +290,13 @@ export async function scrapeProgramDetails(
     console.log("[scrapeProgramDetails] Browser launched successfully");
 
     page = await browser.newPage();
+
+    // Set viewport and user agent for proper rendering
+    await page.setViewport({ width: 1920, height: 1080 });
+    await page.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
+    );
+
     console.log(`[scrapeProgramDetails] Navigating to ${programUrl}`);
     await page.goto(programUrl, {
       waitUntil: "networkidle2",
@@ -333,6 +361,12 @@ export async function searchCourse(courseCode: string): Promise<string> {
     console.log("[searchCourse] Browser launched successfully");
 
     page = await browser.newPage();
+
+    // Set viewport and user agent for proper rendering
+    await page.setViewport({ width: 1920, height: 1080 });
+    await page.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
+    );
 
     // Set a longer default timeout
     page.setDefaultNavigationTimeout(60000);
