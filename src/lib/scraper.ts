@@ -61,14 +61,32 @@ export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
     console.log("[scrapeProgramsPage] Browser launched successfully");
 
     const page = await browser.newPage();
+
+    // Set longer timeout for serverless environments
+    page.setDefaultNavigationTimeout(60000);
+
     const url = `https://citytech.catalog.cuny.edu/programs?page=${pageNumber}`;
     console.log(`[scrapeProgramsPage] Navigating to ${url}`);
 
     await page.goto(url, {
-      waitUntil: "networkidle2",
-      timeout: 30000,
+      waitUntil: "domcontentloaded",
+      timeout: 60000,
     });
-    console.log(`[scrapeProgramsPage] Page ${pageNumber} loaded successfully`);
+    console.log(`[scrapeProgramsPage] Page ${pageNumber} DOM loaded`);
+
+    // Wait for the programs table/list to appear - this ensures JS has executed
+    try {
+      await page.waitForSelector('table tbody tr, [role="row"]', {
+        timeout: 10000,
+      });
+      console.log(`[scrapeProgramsPage] Program data loaded`);
+    } catch (error) {
+      console.log(`[scrapeProgramsPage] No program table found, waiting extra time for JS...`);
+      // Give extra time for JS to execute
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+
+    console.log(`[scrapeProgramsPage] Page ${pageNumber} fully loaded`);
 
     // Get the main content (HTML) and pagination information
     const pageData = await page.evaluate(() => {
