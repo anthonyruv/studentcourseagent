@@ -11,35 +11,50 @@ import {
  */
 export const getCourseInfoTool = tool({
   description:
-    "Get detailed information about a specific course including its prerequisites, corequisites, credits, and description. Use this when a student asks about a specific course. Returns the raw page content for you to parse.",
+    "Get detailed information about a specific course including its prerequisites, corequisites, credits, description, and available sections. Use this when a student asks about a specific course. Returns structured JSON data from the CourseDog API.",
   parameters: z.object({
     courseCode: z
       .string()
       .describe("The course code (e.g., CET1111, ENG1101, MAT1275)"),
   }),
   // @ts-expect-error - AI SDK type inference issue
-  execute: async ({ courseCode }) => {
+  execute: async (params) => {
     try {
+      // Debug: Log what params we're receiving
+      console.log(`[Tool:getCourseInfo] Received params:`, JSON.stringify(params));
+
+      // Handle different parameter naming conventions (camelCase vs snake_case)
+      // Some AI models send courseCode, others send course_code
+      const courseCode = params.courseCode || params.course_code || params;
+
+      if (!courseCode || typeof courseCode !== 'string') {
+        console.error(`[Tool:getCourseInfo] Invalid courseCode:`, courseCode);
+        return {
+          error: true,
+          message: `Invalid course code parameter. Received: ${JSON.stringify(params)}. Please provide a valid course code (e.g., "ENG 1101", "MAT 1275").`,
+        };
+      }
+
       console.log(`[Tool:getCourseInfo] Searching for course: ${courseCode}`);
-      const content = await searchCourse(courseCode);
+      const jsonData = await searchCourse(courseCode);
 
       console.log(
-        `[Tool:getCourseInfo] Successfully fetched content for ${courseCode}`
+        `[Tool:getCourseInfo] Successfully fetched data for ${courseCode}`
       );
       return {
         courseCode,
-        content,
+        data: jsonData,
         instructions:
-          "Parse this content to extract course information including title, credits, description, prerequisites, and corequisites.",
+          "This is JSON data from the CourseDog API containing: searchResults (course search), courseDetails (full course info including description, credits, requirementGroup), prerequisites (if available), and sections (times, professors, enrollment). Parse the JSON to answer the user's question.",
       };
     } catch (error) {
       console.error(
-        `[Tool:getCourseInfo] Error searching for course ${courseCode}:`,
+        `[Tool:getCourseInfo] Error:`,
         error
       );
       return {
         error: true,
-        message: `Failed to search for course ${courseCode}: ${
+        message: `Failed to search for course: ${
           error instanceof Error ? error.message : String(error)
         }`,
       };

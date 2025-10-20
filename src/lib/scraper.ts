@@ -1,6 +1,225 @@
 import puppeteer, { Browser } from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
 
+// ============================================================================
+// API-BASED FUNCTIONS (Faster and more reliable than Puppeteer)
+// ============================================================================
+
+/**
+ * Common headers for CourseDog API requests
+ */
+const COURSEDOG_HEADERS = {
+  "Accept": "application/json",
+  "Origin": "https://citytech.catalog.cuny.edu",
+  "Referer": "https://citytech.catalog.cuny.edu/courses",
+};
+
+const CATALOG_ID = "a7DZfBYWfH0NMkwvlxmu";
+const EFFECTIVE_DATE_RANGE = "2026-01-26,2026-01-26";
+
+/**
+ * Search for courses by course code using the CourseDog API
+ * Returns raw API response
+ */
+async function fetchCourseSearchAPI(courseCode: string): Promise<any> {
+  console.log(`[fetchCourseSearchAPI] Searching for: ${courseCode}`);
+
+  const apiUrl = `https://app.coursedog.com/api/v1/cm/nyt01/courses/search/${encodeURIComponent(courseCode)}`;
+  const params = new URLSearchParams({
+    catalogId: CATALOG_ID,
+    skip: "0",
+    limit: "20",
+    orderBy: "code",
+    formatDependents: "false",
+    effectiveDatesRange: EFFECTIVE_DATE_RANGE,
+    ignoreEffectiveDating: "false",
+  });
+
+  const fullUrl = `${apiUrl}?${params.toString()}`;
+  console.log(`[fetchCourseSearchAPI] Fetching: ${fullUrl}`);
+  console.log(`[fetchCourseSearchAPI] Headers:`, JSON.stringify(COURSEDOG_HEADERS));
+
+  try {
+    const response = await fetch(fullUrl, {
+      method: "GET",
+      headers: COURSEDOG_HEADERS,
+    });
+
+    if (!response.ok) {
+      throw new Error(`Course search API returned ${response.status}: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    console.log(`[fetchCourseSearchAPI] Found ${data.data?.length || 0} courses`);
+    return data;
+  } catch (error) {
+    console.error(`[fetchCourseSearchAPI] Fetch failed:`, error);
+    console.error(`[fetchCourseSearchAPI] URL was: ${fullUrl}`);
+    if (error instanceof Error && 'cause' in error) {
+      console.error(`[fetchCourseSearchAPI] Cause:`, error.cause);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Fetch detailed course information including prerequisites
+ * Returns raw API response
+ */
+async function fetchCourseDetailsAPI(fullId: string): Promise<any> {
+  console.log(`[fetchCourseDetailsAPI] Fetching details for course: ${fullId}`);
+
+  // Use the full ID (e.g., "1565641-2025-01-25") which always works
+  const apiUrl = `https://app.coursedog.com/api/v1/cm/nyt01/courses/${fullId}`;
+
+  const response = await fetch(apiUrl, {
+    method: "GET",
+    headers: COURSEDOG_HEADERS,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Course details API returned ${response.status}: ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  console.log(`[fetchCourseDetailsAPI] Successfully fetched details for ${data.code}`);
+  return data;
+}
+
+/**
+ * Fetch prerequisite/requirement group information
+ * Returns raw API response
+ */
+async function fetchPrerequisitesAPI(requirementGroupId: string): Promise<any> {
+  console.log(`[fetchPrerequisitesAPI] Fetching prerequisites for requirementGroup: ${requirementGroupId}`);
+
+  const apiUrl = `https://app.coursedog.com/api/v1/nyt01/requirementGroups/${requirementGroupId}`;
+  const params = new URLSearchParams({
+    returnFields: "code,catalogDisplayName,displayName,descriptionLong",
+  });
+
+  const response = await fetch(`${apiUrl}?${params.toString()}`, {
+    method: "GET",
+    headers: COURSEDOG_HEADERS,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Prerequisites API returned ${response.status}: ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  console.log(`[fetchPrerequisitesAPI] Successfully fetched prerequisites`);
+  return data;
+}
+
+/**
+ * Fetch course sections with times, professors, and enrollment
+ * Returns raw API response or null if not available
+ */
+async function fetchCourseSectionsAPI(term: string, courseGroupId: string): Promise<any> {
+  console.log(`[fetchCourseSectionsAPI] Fetching sections for term ${term}, course ${courseGroupId}`);
+
+  const apiUrl = `https://app.coursedog.com/api/v1/ca/nyt01/sections/${term}/${courseGroupId}`;
+  const params = new URLSearchParams({
+    includeRelatedData: "true",
+    returnFields: "sectionNumber,professors,days,times,room,enrollment,maxEnrollment,instructionMode,status,startDate,endDate",
+  });
+
+  const response = await fetch(`${apiUrl}?${params.toString()}`, {
+    method: "GET",
+    headers: COURSEDOG_HEADERS,
+  });
+
+  if (!response.ok) {
+    console.log(`[fetchCourseSectionsAPI] No sections available (${response.status})`);
+    return null;
+  }
+
+  const data = await response.json();
+  console.log(`[fetchCourseSectionsAPI] Found ${data.sections?.length || 0} sections`);
+  return data;
+}
+
+/**
+ * Searches for a course and returns comprehensive information from the API.
+ * Returns raw JSON data as a string for the AI to interpret.
+ *
+ * This replaces the Puppeteer-based searchCourse function.
+ */
+export async function searchCourse(courseCode: string): Promise<string> {
+  try {
+    console.log(`[searchCourse] Searching for course: ${courseCode}`);
+
+    // Format course code with space if needed (e.g., "ENG1101" -> "ENG 1101")
+    let formattedCode = courseCode.trim();
+    if (!/\s/.test(formattedCode)) {
+      formattedCode = formattedCode.replace(/([A-Z]+)(\d+)/, "$1 $2");
+    }
+    console.log(`[searchCourse] Formatted course code: ${formattedCode}`);
+
+    // Collect all API data
+    const apiData: any = {
+      courseCode: formattedCode,
+      searchResults: null,
+      courseDetails: null,
+      prerequisites: null,
+      sections: null,
+    };
+
+    // Step 1: Search for the course
+    const searchData = await fetchCourseSearchAPI(formattedCode);
+    apiData.searchResults = searchData;
+
+    if (!searchData.data || searchData.data.length === 0) {
+      return JSON.stringify({
+        error: `Course ${formattedCode} not found`,
+        searchResults: searchData,
+      }, null, 2);
+    }
+
+    // Get the main course (first result)
+    const course = searchData.data[0];
+    const fullId = course._id || course.id;
+
+    // Step 2: Fetch detailed course information
+    const courseDetails = await fetchCourseDetailsAPI(fullId);
+    apiData.courseDetails = courseDetails;
+
+    // Step 3: Fetch prerequisites if available
+    if (courseDetails.requirementGroup) {
+      try {
+        const prereqData = await fetchPrerequisitesAPI(courseDetails.requirementGroup);
+        apiData.prerequisites = prereqData;
+      } catch (error) {
+        console.log(`[searchCourse] Could not fetch prerequisites: ${error}`);
+        apiData.prerequisites = { error: "Prerequisites not available" };
+      }
+    }
+
+    // Step 4: Fetch course sections (optional)
+    try {
+      const currentTerm = "1259"; // Current/upcoming term
+      const sectionsData = await fetchCourseSectionsAPI(currentTerm, course.courseGroupId);
+      apiData.sections = sectionsData;
+    } catch (error) {
+      console.log(`[searchCourse] Could not fetch sections: ${error}`);
+      apiData.sections = { error: "Sections not available" };
+    }
+
+    // Return raw JSON data for AI to interpret
+    const jsonOutput = JSON.stringify(apiData, null, 2);
+    console.log(`[searchCourse] Returning ${jsonOutput.length} characters of JSON data`);
+    return jsonOutput;
+  } catch (error) {
+    console.error("[searchCourse] Error:", error);
+    throw new Error(
+      `Failed to search for course ${courseCode}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+}
+
 /**
  * Fetch programs directly from the CourseDog API (bypasses Puppeteer)
  * This is much faster and more reliable than scraping
@@ -551,131 +770,3 @@ export async function scrapeProgramDetails(
   }
 }
 
-/**
- * Searches for a specific course by code
- * Returns raw page content for AI to parse
- */
-export async function searchCourse(courseCode: string): Promise<string> {
-  let browser: Browser | null = null;
-  let page = null;
-
-  try {
-    console.log(`[searchCourse] Searching for course: ${courseCode}`);
-
-    // Format course code with space (e.g., "ENG1101" -> "ENG 1101")
-    let formattedCode = courseCode.trim();
-    if (!/\s/.test(formattedCode)) {
-      // No space found, add one between letters and numbers
-      formattedCode = formattedCode.replace(/([A-Z]+)(\d+)/, "$1 $2");
-    }
-    console.log(`[searchCourse] Formatted course code: ${formattedCode}`);
-
-    const config = await getBrowserConfig();
-    console.log("[searchCourse] Launching browser...");
-    browser = await puppeteer.launch(config);
-    console.log("[searchCourse] Browser launched successfully");
-
-    page = await browser.newPage();
-
-    // Set viewport and user agent for proper rendering
-    await page.setViewport({ width: 1920, height: 1080 });
-    await page.setUserAgent(
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
-    );
-
-    // Set a longer default timeout
-    page.setDefaultNavigationTimeout(60000);
-
-    // Use the courses search URL with proper encoding
-    const searchUrl = `https://citytech.catalog.cuny.edu/courses?sortBy=code&cq=${encodeURIComponent(
-      formattedCode
-    )}&page=1`;
-    console.log(`[searchCourse] Navigating to search: ${searchUrl}`);
-
-    // Use domcontentloaded instead of networkidle2 - faster and more reliable
-    await page.goto(searchUrl, {
-      waitUntil: "domcontentloaded",
-      timeout: 60000,
-    });
-    console.log("[searchCourse] Search page loaded successfully");
-
-    // Give the page extra time for any JavaScript to execute
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-
-    // Wait for search results to load (they may be dynamically rendered)
-    console.log("[searchCourse] Waiting for search results to appear...");
-    try {
-      await page.waitForSelector('a[href*="/courses/"]', {
-        timeout: 10000,
-      });
-      console.log("[searchCourse] Search results found");
-    } catch (error) {
-      console.log(
-        "[searchCourse] No course links found, adding extra delay..."
-      );
-      // Add extra delay to allow dynamic content to load
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-    }
-
-    // Extract the course page link from search results
-    const coursePageUrl = await page.evaluate(() => {
-      // Look for a link to the specific course page in the search results
-      const courseLink = document.querySelector('a[href*="/courses/"]');
-      if (courseLink) {
-        return (courseLink as HTMLAnchorElement).href;
-      }
-      return null;
-    });
-
-    if (!coursePageUrl) {
-      console.error(
-        "[searchCourse] No course page link found in search results"
-      );
-      throw new Error(`Course ${formattedCode} not found in search results`);
-    }
-
-    console.log(`[searchCourse] Found course page URL: ${coursePageUrl}`);
-    console.log(`[searchCourse] Navigating to course page...`);
-
-    // Navigate to the actual course page
-    await page.goto(coursePageUrl, {
-      waitUntil: "domcontentloaded",
-      timeout: 60000,
-    });
-    console.log("[searchCourse] Course page loaded successfully");
-
-    // Give the page time to fully render
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-
-    // Get the course page content as HTML so AI can parse everything
-    const content = await page.evaluate(() => {
-      const main =
-        document.querySelector("main") ||
-        document.querySelector("#main") ||
-        document.body;
-      return main.innerHTML;
-    });
-
-    console.log(
-      `[searchCourse] Extracted ${content.length} characters of content`
-    );
-    return content;
-  } catch (error) {
-    console.error("[searchCourse] Fatal error:", error);
-    throw new Error(
-      `Failed to search for course ${courseCode}: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-  } finally {
-    if (page) {
-      await page.close();
-      console.log("[searchCourse] Page closed");
-    }
-    if (browser) {
-      console.log("[searchCourse] Closing browser...");
-      await browser.close();
-      console.log("[searchCourse] Browser closed");
-    }
-  }
-}
