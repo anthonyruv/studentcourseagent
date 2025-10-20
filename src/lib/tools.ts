@@ -21,17 +21,22 @@ export const getCourseInfoTool = tool({
   execute: async (params) => {
     try {
       // Debug: Log what params we're receiving
-      console.log(`[Tool:getCourseInfo] Received params:`, JSON.stringify(params));
+      console.log(
+        `[Tool:getCourseInfo] Received params:`,
+        JSON.stringify(params)
+      );
 
       // Handle different parameter naming conventions (camelCase vs snake_case)
       // Some AI models send courseCode, others send course_code
       const courseCode = params.courseCode || params.course_code || params;
 
-      if (!courseCode || typeof courseCode !== 'string') {
+      if (!courseCode || typeof courseCode !== "string") {
         console.error(`[Tool:getCourseInfo] Invalid courseCode:`, courseCode);
         return {
           error: true,
-          message: `Invalid course code parameter. Received: ${JSON.stringify(params)}. Please provide a valid course code (e.g., "ENG 1101", "MAT 1275").`,
+          message: `Invalid course code parameter. Received: ${JSON.stringify(
+            params
+          )}. Please provide a valid course code (e.g., "ENG 1101", "MAT 1275").`,
         };
       }
 
@@ -48,10 +53,7 @@ export const getCourseInfoTool = tool({
           "This is JSON data from the CourseDog API containing: searchResults (course search), courseDetails (full course info including description, credits, requirementGroup), prerequisites (if available), and sections (times, professors, enrollment). Parse the JSON to answer the user's question.",
       };
     } catch (error) {
-      console.error(
-        `[Tool:getCourseInfo] Error:`,
-        error
-      );
+      console.error(`[Tool:getCourseInfo] Error:`, error);
       return {
         error: true,
         message: `Failed to search for course: ${

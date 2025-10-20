@@ -9,9 +9,9 @@ import chromium from "@sparticuz/chromium";
  * Common headers for CourseDog API requests
  */
 const COURSEDOG_HEADERS = {
-  "Accept": "application/json",
-  "Origin": "https://citytech.catalog.cuny.edu",
-  "Referer": "https://citytech.catalog.cuny.edu/courses",
+  Accept: "application/json",
+  Origin: "https://citytech.catalog.cuny.edu",
+  Referer: "https://citytech.catalog.cuny.edu/courses",
 };
 
 const CATALOG_ID = "a7DZfBYWfH0NMkwvlxmu";
@@ -24,7 +24,9 @@ const EFFECTIVE_DATE_RANGE = "2026-01-26,2026-01-26";
 async function fetchCourseSearchAPI(courseCode: string): Promise<any> {
   console.log(`[fetchCourseSearchAPI] Searching for: ${courseCode}`);
 
-  const apiUrl = `https://app.coursedog.com/api/v1/cm/nyt01/courses/search/${encodeURIComponent(courseCode)}`;
+  const apiUrl = `https://app.coursedog.com/api/v1/cm/nyt01/courses/search/${encodeURIComponent(
+    courseCode
+  )}`;
   const params = new URLSearchParams({
     catalogId: CATALOG_ID,
     skip: "0",
@@ -37,7 +39,10 @@ async function fetchCourseSearchAPI(courseCode: string): Promise<any> {
 
   const fullUrl = `${apiUrl}?${params.toString()}`;
   console.log(`[fetchCourseSearchAPI] Fetching: ${fullUrl}`);
-  console.log(`[fetchCourseSearchAPI] Headers:`, JSON.stringify(COURSEDOG_HEADERS));
+  console.log(
+    `[fetchCourseSearchAPI] Headers:`,
+    JSON.stringify(COURSEDOG_HEADERS)
+  );
 
   try {
     const response = await fetch(fullUrl, {
@@ -46,16 +51,20 @@ async function fetchCourseSearchAPI(courseCode: string): Promise<any> {
     });
 
     if (!response.ok) {
-      throw new Error(`Course search API returned ${response.status}: ${response.statusText}`);
+      throw new Error(
+        `Course search API returned ${response.status}: ${response.statusText}`
+      );
     }
 
     const data = await response.json();
-    console.log(`[fetchCourseSearchAPI] Found ${data.data?.length || 0} courses`);
+    console.log(
+      `[fetchCourseSearchAPI] Found ${data.data?.length || 0} courses`
+    );
     return data;
   } catch (error) {
     console.error(`[fetchCourseSearchAPI] Fetch failed:`, error);
     console.error(`[fetchCourseSearchAPI] URL was: ${fullUrl}`);
-    if (error instanceof Error && 'cause' in error) {
+    if (error instanceof Error && "cause" in error) {
       console.error(`[fetchCourseSearchAPI] Cause:`, error.cause);
     }
     throw error;
@@ -78,11 +87,15 @@ async function fetchCourseDetailsAPI(fullId: string): Promise<any> {
   });
 
   if (!response.ok) {
-    throw new Error(`Course details API returned ${response.status}: ${response.statusText}`);
+    throw new Error(
+      `Course details API returned ${response.status}: ${response.statusText}`
+    );
   }
 
   const data = await response.json();
-  console.log(`[fetchCourseDetailsAPI] Successfully fetched details for ${data.code}`);
+  console.log(
+    `[fetchCourseDetailsAPI] Successfully fetched details for ${data.code}`
+  );
   return data;
 }
 
@@ -91,7 +104,9 @@ async function fetchCourseDetailsAPI(fullId: string): Promise<any> {
  * Returns raw API response
  */
 async function fetchPrerequisitesAPI(requirementGroupId: string): Promise<any> {
-  console.log(`[fetchPrerequisitesAPI] Fetching prerequisites for requirementGroup: ${requirementGroupId}`);
+  console.log(
+    `[fetchPrerequisitesAPI] Fetching prerequisites for requirementGroup: ${requirementGroupId}`
+  );
 
   const apiUrl = `https://app.coursedog.com/api/v1/nyt01/requirementGroups/${requirementGroupId}`;
   const params = new URLSearchParams({
@@ -104,7 +119,9 @@ async function fetchPrerequisitesAPI(requirementGroupId: string): Promise<any> {
   });
 
   if (!response.ok) {
-    throw new Error(`Prerequisites API returned ${response.status}: ${response.statusText}`);
+    throw new Error(
+      `Prerequisites API returned ${response.status}: ${response.statusText}`
+    );
   }
 
   const data = await response.json();
@@ -116,13 +133,19 @@ async function fetchPrerequisitesAPI(requirementGroupId: string): Promise<any> {
  * Fetch course sections with times, professors, and enrollment
  * Returns raw API response or null if not available
  */
-async function fetchCourseSectionsAPI(term: string, courseGroupId: string): Promise<any> {
-  console.log(`[fetchCourseSectionsAPI] Fetching sections for term ${term}, course ${courseGroupId}`);
+async function fetchCourseSectionsAPI(
+  term: string,
+  courseGroupId: string
+): Promise<any> {
+  console.log(
+    `[fetchCourseSectionsAPI] Fetching sections for term ${term}, course ${courseGroupId}`
+  );
 
   const apiUrl = `https://app.coursedog.com/api/v1/ca/nyt01/sections/${term}/${courseGroupId}`;
   const params = new URLSearchParams({
     includeRelatedData: "true",
-    returnFields: "sectionNumber,professors,days,times,room,enrollment,maxEnrollment,instructionMode,status,startDate,endDate",
+    returnFields:
+      "sectionNumber,professors,days,times,room,enrollment,maxEnrollment,instructionMode,status,startDate,endDate",
   });
 
   const response = await fetch(`${apiUrl}?${params.toString()}`, {
@@ -131,12 +154,16 @@ async function fetchCourseSectionsAPI(term: string, courseGroupId: string): Prom
   });
 
   if (!response.ok) {
-    console.log(`[fetchCourseSectionsAPI] No sections available (${response.status})`);
+    console.log(
+      `[fetchCourseSectionsAPI] No sections available (${response.status})`
+    );
     return null;
   }
 
   const data = await response.json();
-  console.log(`[fetchCourseSectionsAPI] Found ${data.sections?.length || 0} sections`);
+  console.log(
+    `[fetchCourseSectionsAPI] Found ${data.sections?.length || 0} sections`
+  );
   return data;
 }
 
@@ -171,10 +198,14 @@ export async function searchCourse(courseCode: string): Promise<string> {
     apiData.searchResults = searchData;
 
     if (!searchData.data || searchData.data.length === 0) {
-      return JSON.stringify({
-        error: `Course ${formattedCode} not found`,
-        searchResults: searchData,
-      }, null, 2);
+      return JSON.stringify(
+        {
+          error: `Course ${formattedCode} not found`,
+          searchResults: searchData,
+        },
+        null,
+        2
+      );
     }
 
     // Get the main course (first result)
@@ -188,7 +219,9 @@ export async function searchCourse(courseCode: string): Promise<string> {
     // Step 3: Fetch prerequisites if available
     if (courseDetails.requirementGroup) {
       try {
-        const prereqData = await fetchPrerequisitesAPI(courseDetails.requirementGroup);
+        const prereqData = await fetchPrerequisitesAPI(
+          courseDetails.requirementGroup
+        );
         apiData.prerequisites = prereqData;
       } catch (error) {
         console.log(`[searchCourse] Could not fetch prerequisites: ${error}`);
@@ -199,7 +232,10 @@ export async function searchCourse(courseCode: string): Promise<string> {
     // Step 4: Fetch course sections (optional)
     try {
       const currentTerm = "1259"; // Current/upcoming term
-      const sectionsData = await fetchCourseSectionsAPI(currentTerm, course.courseGroupId);
+      const sectionsData = await fetchCourseSectionsAPI(
+        currentTerm,
+        course.courseGroupId
+      );
       apiData.sections = sectionsData;
     } catch (error) {
       console.log(`[searchCourse] Could not fetch sections: ${error}`);
@@ -208,7 +244,9 @@ export async function searchCourse(courseCode: string): Promise<string> {
 
     // Return raw JSON data for AI to interpret
     const jsonOutput = JSON.stringify(apiData, null, 2);
-    console.log(`[searchCourse] Returning ${jsonOutput.length} characters of JSON data`);
+    console.log(
+      `[searchCourse] Returning ${jsonOutput.length} characters of JSON data`
+    );
     return jsonOutput;
   } catch (error) {
     console.error("[searchCourse] Error:", error);
@@ -226,25 +264,29 @@ export async function searchCourse(courseCode: string): Promise<string> {
  */
 export async function fetchProgramsFromAPI(): Promise<string> {
   try {
-    console.log("[fetchProgramsFromAPI] Fetching programs from CourseDog API...");
+    console.log(
+      "[fetchProgramsFromAPI] Fetching programs from CourseDog API..."
+    );
 
-    const apiUrl = "https://app.coursedog.com/api/v1/cm/nyt01/programs/search/$filters";
+    const apiUrl =
+      "https://app.coursedog.com/api/v1/cm/nyt01/programs/search/$filters";
     const params = new URLSearchParams({
       catalogId: "a7DZfBYWfH0NMkwvlxmu",
       skip: "0",
       limit: "200", // Fetch all programs in one go
       sortBy: "catalogDisplayName,transcriptDescription,longName,name",
       effectiveDatesRange: "2026-01-26,2026-01-26",
-      columns: "name,cipCode,type,degreeDesignation,fieldOfStudy,hegisCode,contacts,transcriptDescription,longName,catalogDisplayName,code",
+      columns:
+        "name,cipCode,type,degreeDesignation,fieldOfStudy,hegisCode,contacts,transcriptDescription,longName,catalogDisplayName,code",
     });
 
     const response = await fetch(`${apiUrl}?${params.toString()}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Origin": "https://citytech.catalog.cuny.edu",
-        "Referer": "https://citytech.catalog.cuny.edu/programs",
+        Accept: "application/json",
+        Origin: "https://citytech.catalog.cuny.edu",
+        Referer: "https://citytech.catalog.cuny.edu/programs",
       },
       body: JSON.stringify({
         // Empty body or add filters if needed
@@ -252,36 +294,46 @@ export async function fetchProgramsFromAPI(): Promise<string> {
     });
 
     if (!response.ok) {
-      throw new Error(`API returned ${response.status}: ${response.statusText}`);
+      throw new Error(
+        `API returned ${response.status}: ${response.statusText}`
+      );
     }
 
     const data = await response.json();
-    console.log(`[fetchProgramsFromAPI] Received ${data.data?.length || 0} programs`);
+    console.log(
+      `[fetchProgramsFromAPI] Received ${data.data?.length || 0} programs`
+    );
 
     // Convert API response to HTML-like format for compatibility with existing AI parsing
     if (!data.data || !Array.isArray(data.data)) {
       throw new Error("Unexpected API response format");
     }
 
-    const programsHtml = data.data.map((program: any) => {
-      const code = program.code || 'unknown';
-      const name = program.catalogDisplayName || program.longName || program.name || 'Unknown';
-      const degree = program.degreeDesignation || '-';
-      const type = program.type || 'Major';
-      const cipCode = program.cipCode || '-';
-      const hegisCode = program.hegisCode || '-';
+    const programsHtml = data.data
+      .map((program: any) => {
+        const code = program.code || "unknown";
+        const name =
+          program.catalogDisplayName ||
+          program.longName ||
+          program.name ||
+          "Unknown";
+        const degree = program.degreeDesignation || "-";
+        const type = program.type || "Major";
+        const cipCode = program.cipCode || "-";
+        const hegisCode = program.hegisCode || "-";
 
-      // Generate the program URL (format: /programs/CODE)
-      const url = `/programs/${code}`;
+        // Generate the program URL (format: /programs/CODE)
+        const url = `/programs/${code}`;
 
-      return `<tr>
+        return `<tr>
         <td><a href="${url}">${name}</a></td>
         <td>${degree}</td>
         <td>${type}</td>
         <td>${cipCode}</td>
         <td>${hegisCode}</td>
       </tr>`;
-    }).join('\n');
+      })
+      .join("\n");
 
     const htmlOutput = `<section class="programs">
       <h1>Programs</h1>
@@ -301,7 +353,9 @@ export async function fetchProgramsFromAPI(): Promise<string> {
       </table>
     </section>`;
 
-    console.log(`[fetchProgramsFromAPI] Generated ${htmlOutput.length} characters of HTML`);
+    console.log(
+      `[fetchProgramsFromAPI] Generated ${htmlOutput.length} characters of HTML`
+    );
     return htmlOutput;
   } catch (error) {
     console.error("[fetchProgramsFromAPI] Error:", error);
@@ -342,9 +396,9 @@ async function getBrowserConfig() {
       headless: chromium.headless,
       args: [
         ...chromium.args,
-        '--disable-web-security',
-        '--disable-features=IsolateOrigins,site-per-process',
-        '--disable-blink-features=AutomationControlled',
+        "--disable-web-security",
+        "--disable-features=IsolateOrigins,site-per-process",
+        "--disable-blink-features=AutomationControlled",
       ],
     };
   } catch (error) {
@@ -354,187 +408,6 @@ async function getBrowserConfig() {
         error instanceof Error ? error.message : String(error)
       }`
     );
-  }
-}
-
-/**
- * Scrapes a single page of programs from CUNY City Tech catalog
- * Returns the page content along with pagination information for AI to analyze
- */
-export async function scrapeProgramsPage(pageNumber: number = 1): Promise<{
-  content: string;
-  currentPage: number;
-  paginationInfo: string;
-}> {
-  let browser: Browser | null = null;
-
-  try {
-    console.log(
-      `[scrapeProgramsPage] Starting to scrape page ${pageNumber}...`
-    );
-    const config = await getBrowserConfig();
-    console.log("[scrapeProgramsPage] Launching browser...");
-    browser = await puppeteer.launch(config);
-    console.log("[scrapeProgramsPage] Browser launched successfully");
-
-    const page = await browser.newPage();
-
-    // Aggressive anti-detection measures
-    await page.evaluateOnNewDocument(() => {
-      // Remove webdriver flag
-      Object.defineProperty(navigator, 'webdriver', {
-        get: () => false,
-      });
-
-      // Mock chrome object
-      (window as any).chrome = {
-        runtime: {},
-      };
-
-      // Mock permissions
-      const originalQuery = window.navigator.permissions.query;
-      window.navigator.permissions.query = (parameters: any) =>
-        parameters.name === 'notifications'
-          ? Promise.resolve({ state: Notification.permission } as PermissionStatus)
-          : originalQuery(parameters);
-    });
-
-    // Set viewport - critical for proper rendering
-    await page.setViewport({ width: 1920, height: 1080 });
-
-    // Set user agent to avoid headless detection
-    await page.setUserAgent(
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
-    );
-
-    // Set longer timeout for serverless environments
-    page.setDefaultNavigationTimeout(60000);
-
-    // Intercept network requests to log API calls
-    const apiCalls: string[] = [];
-    await page.setRequestInterception(true);
-    page.on('request', (request) => {
-      const url = request.url();
-      if (url.includes('api') || url.includes('json') || url.includes('programs')) {
-        apiCalls.push(`${request.method()} ${url}`);
-      }
-      request.continue();
-    });
-
-    const url = `https://citytech.catalog.cuny.edu/programs?page=${pageNumber}`;
-    console.log(`[scrapeProgramsPage] Navigating to ${url}`);
-
-    // Wait for networkidle0 to ensure all JS has executed
-    await page.goto(url, {
-      waitUntil: "networkidle0",
-      timeout: 60000,
-    });
-    console.log(`[scrapeProgramsPage] Page ${pageNumber} network idle`);
-    console.log(`[scrapeProgramsPage] API calls detected:`, JSON.stringify(apiCalls));
-
-    // Debug: Check what selectors are available
-    const availableSelectors = await page.evaluate(() => {
-      return {
-        hasTable: !!document.querySelector('table'),
-        hasTbody: !!document.querySelector('table tbody'),
-        hasTr: !!document.querySelector('table tbody tr'),
-        hasRoleRow: !!document.querySelectorAll('[role="row"]').length,
-        tableCount: document.querySelectorAll('table').length,
-        noResults: document.querySelector('[role="status"]')?.textContent?.trim(),
-      };
-    });
-    console.log(`[scrapeProgramsPage] Debug - Page structure:`, JSON.stringify(availableSelectors));
-
-    // Wait for the programs table/list to appear - this ensures JS has executed
-    try {
-      await page.waitForSelector('table tbody tr, [role="row"]', {
-        timeout: 15000,
-      });
-      console.log(`[scrapeProgramsPage] Program data loaded`);
-    } catch (error) {
-      console.log(`[scrapeProgramsPage] No program table found, waiting extra time for JS...`);
-      // Give extra time for JS to execute
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-
-      // Check again after waiting
-      const secondCheck = await page.evaluate(() => {
-        return {
-          hasTable: !!document.querySelector('table'),
-          hasTr: !!document.querySelector('table tbody tr'),
-          noResults: document.querySelector('[role="status"]')?.textContent?.trim(),
-        };
-      });
-      console.log(`[scrapeProgramsPage] Debug - After wait:`, JSON.stringify(secondCheck));
-    }
-
-    console.log(`[scrapeProgramsPage] Page ${pageNumber} fully loaded`);
-
-    // Get the main content (HTML) and pagination information
-    const pageData = await page.evaluate(() => {
-      const main =
-        document.querySelector("main") ||
-        document.querySelector("#main") ||
-        document.body;
-      const content = main.innerHTML; // Return HTML instead of innerText so AI can see links
-
-      // Extract pagination information that the AI can analyze
-      const paginationDiv =
-        document.querySelector(".pagination") ||
-        document.querySelector(
-          '[role="navigation"][aria-label*="pagination" i]'
-        ) ||
-        document.querySelector(".pager");
-
-      let paginationText = "";
-      if (paginationDiv) {
-        paginationText = (paginationDiv as HTMLElement).innerText;
-      }
-
-      // Also look for page number indicators in the content
-      const pageNumbers = document.querySelectorAll(
-        '.page-link, .page-item, [class*="page"]'
-      );
-      const pageNumbersText = Array.from(pageNumbers)
-        .map((el) => el.textContent?.trim())
-        .filter(Boolean)
-        .join(" ");
-
-      return {
-        content,
-        paginationInfo:
-          paginationText ||
-          pageNumbersText ||
-          "No pagination information found",
-      };
-    });
-
-    await page.close();
-
-    console.log(
-      `[scrapeProgramsPage] Page ${pageNumber}: Extracted ${pageData.content.length} characters`
-    );
-    console.log(
-      `[scrapeProgramsPage] Pagination info: ${pageData.paginationInfo}`
-    );
-
-    return {
-      content: pageData.content,
-      currentPage: pageNumber,
-      paginationInfo: pageData.paginationInfo,
-    };
-  } catch (error) {
-    console.error("[scrapeProgramsPage] Fatal error:", error);
-    throw new Error(
-      `Failed to scrape programs page ${pageNumber}: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-  } finally {
-    if (browser) {
-      console.log("[scrapeProgramsPage] Closing browser...");
-      await browser.close();
-      console.log("[scrapeProgramsPage] Browser closed");
-    }
   }
 }
 
@@ -557,7 +430,7 @@ export async function scrapePrograms(): Promise<string> {
     // Aggressive anti-detection measures
     await page.evaluateOnNewDocument(() => {
       // Remove webdriver flag
-      Object.defineProperty(navigator, 'webdriver', {
+      Object.defineProperty(navigator, "webdriver", {
         get: () => false,
       });
 
@@ -569,23 +442,29 @@ export async function scrapePrograms(): Promise<string> {
       // Mock permissions
       const originalQuery = window.navigator.permissions.query;
       window.navigator.permissions.query = (parameters: any) =>
-        parameters.name === 'notifications'
-          ? Promise.resolve({ state: Notification.permission } as PermissionStatus)
+        parameters.name === "notifications"
+          ? Promise.resolve({
+              state: Notification.permission,
+            } as PermissionStatus)
           : originalQuery(parameters);
     });
 
     // Set viewport and user agent for proper rendering
     await page.setViewport({ width: 1920, height: 1080 });
     await page.setUserAgent(
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
     );
 
     // Intercept network requests to find API endpoints
     const apiCalls: string[] = [];
     await page.setRequestInterception(true);
-    page.on('request', (request) => {
+    page.on("request", (request) => {
       const url = request.url();
-      if (url.includes('api') || url.includes('json') || url.includes('programs')) {
+      if (
+        url.includes("api") ||
+        url.includes("json") ||
+        url.includes("programs")
+      ) {
         apiCalls.push(`${request.method()} ${url}`);
       }
       request.continue();
@@ -608,23 +487,30 @@ export async function scrapePrograms(): Promise<string> {
       // Debug: Check what's on the page
       const pageStructure = await page.evaluate(() => {
         return {
-          hasTable: !!document.querySelector('table'),
-          hasTr: !!document.querySelector('table tbody tr'),
-          noResults: document.querySelector('[role="status"]')?.textContent?.trim(),
+          hasTable: !!document.querySelector("table"),
+          hasTr: !!document.querySelector("table tbody tr"),
+          noResults: document
+            .querySelector('[role="status"]')
+            ?.textContent?.trim(),
           bodyLength: document.body.innerHTML.length,
           title: document.title,
         };
       });
-      console.log(`[scrapePrograms] Page ${currentPage} structure:`, JSON.stringify(pageStructure));
+      console.log(
+        `[scrapePrograms] Page ${currentPage} structure:`,
+        JSON.stringify(pageStructure)
+      );
 
       // Take screenshot for debugging (only on first page, only in production)
       if (currentPage === 1 && process.env.NODE_ENV !== "development") {
         try {
           const screenshotBuffer = await page.screenshot({
-            path: '/tmp/puppeteer-debug.png',
-            fullPage: true
+            path: "/tmp/puppeteer-debug.png",
+            fullPage: true,
           });
-          console.log(`[scrapePrograms] Screenshot saved to /tmp/puppeteer-debug.png (${screenshotBuffer.length} bytes)`);
+          console.log(
+            `[scrapePrograms] Screenshot saved to /tmp/puppeteer-debug.png (${screenshotBuffer.length} bytes)`
+          );
         } catch (err) {
           console.log(`[scrapePrograms] Could not save screenshot:`, err);
         }
@@ -632,10 +518,12 @@ export async function scrapePrograms(): Promise<string> {
 
       // Wait for table to load
       try {
-        await page.waitForSelector('table tbody tr', { timeout: 15000 });
+        await page.waitForSelector("table tbody tr", { timeout: 15000 });
         console.log(`[scrapePrograms] Page ${currentPage} table loaded`);
       } catch (error) {
-        console.log(`[scrapePrograms] Page ${currentPage} - No table found, waiting extra time...`);
+        console.log(
+          `[scrapePrograms] Page ${currentPage} - No table found, waiting extra time...`
+        );
         await new Promise((resolve) => setTimeout(resolve, 3000));
       }
 
@@ -688,7 +576,10 @@ export async function scrapePrograms(): Promise<string> {
     console.log(
       `[scrapePrograms] Total content length: ${combinedContent.length} characters`
     );
-    console.log(`[scrapePrograms] API calls detected:`, JSON.stringify(apiCalls));
+    console.log(
+      `[scrapePrograms] API calls detected:`,
+      JSON.stringify(apiCalls)
+    );
     return combinedContent;
   } catch (error) {
     console.error("[scrapePrograms] Fatal error:", error);
@@ -728,7 +619,7 @@ export async function scrapeProgramDetails(
     // Set viewport and user agent for proper rendering
     await page.setViewport({ width: 1920, height: 1080 });
     await page.setUserAgent(
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
     );
 
     console.log(`[scrapeProgramDetails] Navigating to ${programUrl}`);
@@ -769,4 +660,3 @@ export async function scrapeProgramDetails(
     }
   }
 }
-
