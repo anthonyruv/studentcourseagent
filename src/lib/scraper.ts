@@ -526,7 +526,7 @@ export async function scrapePrograms(): Promise<string> {
         console.log(
           `[scrapePrograms] Page ${currentPage} - No table found, waiting extra time...`
         );
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await new Promise((resolve) => setTimeout(resolve, 10000));
       }
 
       // Get the main content and check for pagination
@@ -657,8 +657,27 @@ export async function scrapeProgramDetails(
     });
     console.log("[scrapeProgramDetails] Page loaded successfully");
 
-    // Wait a bit for dynamic content to load
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    // Wait for the course requirements section to load (CourseDog uses client-side JS)
+    console.log(
+      "[scrapeProgramDetails] Waiting for course content to render..."
+    );
+    try {
+      // Wait for either the requirements section or timeout after 10 seconds
+      await page.waitForSelector(
+        '.requirement, [class*="requirement"], table, .course',
+        {
+          timeout: 10000,
+        }
+      );
+      console.log("[scrapeProgramDetails] Course content found");
+    } catch (err) {
+      console.log(
+        "[scrapeProgramDetails] Timeout waiting for course content, proceeding anyway..."
+      );
+    }
+
+    // Additional wait to ensure all dynamic content has rendered
+    await new Promise((resolve) => setTimeout(resolve, 3000));
 
     const content = await page.evaluate(() => {
       const main =
