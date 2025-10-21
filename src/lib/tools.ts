@@ -4,6 +4,7 @@ import {
   fetchProgramsFromAPI,
   scrapeProgramDetails,
   searchCourse,
+  fetchCourseSetDetails,
 } from "./scraper";
 
 /**
@@ -160,10 +161,63 @@ export const listProgramsTool = tool({
 });
 
 /**
+ * Tool to get details for a specific course set
+ */
+export const getCourseSetDetailsTool = tool({
+  description:
+    "Get detailed information about a specific course set, including all available courses that students can choose from. Use this when a student asks about course set options or wants to see what courses are available in a course set. The course set ID is shown in the program requirements output.",
+  parameters: z.object({
+    courseSetId: z
+      .string()
+      .describe(
+        "The course set ID (e.g., 'u4N54nvQNOppDMTpoFgr'). This ID is shown in the program requirements when you use getProgramCourses."
+      ),
+  }),
+  // @ts-expect-error - AI SDK type inference issue
+  execute: async ({ courseSetId }) => {
+    try {
+      if (!courseSetId || typeof courseSetId !== "string") {
+        console.error(
+          `[Tool:getCourseSetDetails] Invalid courseSetId: ${courseSetId}`
+        );
+        return {
+          error: true,
+          message: `Invalid course set ID parameter. Please provide a valid course set ID (e.g., "u4N54nvQNOppDMTpoFgr").`,
+        };
+      }
+
+      console.log(
+        `[Tool:getCourseSetDetails] Fetching course set: ${courseSetId}`
+      );
+      const content = await fetchCourseSetDetails(courseSetId);
+
+      console.log(
+        `[Tool:getCourseSetDetails] Successfully fetched course set details`
+      );
+      return {
+        courseSetId,
+        content,
+        instructions:
+          "This is formatted text showing the course set details including all available courses that students can choose from.",
+      };
+    } catch (error) {
+      console.error(`[Tool:getCourseSetDetails] Error:`, error);
+      return {
+        error: true,
+        message: `Failed to fetch course set details: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      };
+    }
+  },
+});
+
+/**
  * Export all tools
  */
 export const tools = {
   getCourseInfo: getCourseInfoTool,
   getProgramCourses: getProgramCoursesTool,
   listPrograms: listProgramsTool,
+  getCourseSetDetails: getCourseSetDetailsTool,
 };

@@ -749,14 +749,14 @@ export async function scrapeProgramDetails(
       `[scrapeProgramDetails] Found ${courseGroupIds.size} course IDs and ${courseSetGroupIds.size} course set IDs`
     );
 
-    // Step 4: Fetch course sets to get additional course IDs
-    let courseSetsData: any = null;
+    // Step 4: Fetch course set metadata (names/descriptions only, not all courses)
+    let courseSetsLookup: Record<string, any> = {};
     if (courseSetGroupIds.size > 0) {
       const courseSetsUrl = "https://app.coursedog.com/api/v1/cm/nyt01/courseSets";
       const courseSetsParams = new URLSearchParams({
         courseSetGroupIds: Array.from(courseSetGroupIds).join(","),
         effectiveDatesRange: "2021-05-01",
-        includeAggregatedCoursesData: "true",
+        includeAggregatedCoursesData: "false", // Changed to false - don't fetch courses yet
       });
 
       const courseSetsResponse = await fetch(
@@ -771,21 +771,22 @@ export async function scrapeProgramDetails(
       );
 
       if (courseSetsResponse.ok) {
-        courseSetsData = await courseSetsResponse.json();
+        const courseSetsData = await courseSetsResponse.json();
 
-        // Extract course IDs from course sets
-        if (courseSetsData.courseSets) {
-          Object.values(courseSetsData.courseSets).forEach((courseSet: any) => {
-            if (courseSet.dynamicCourseList) {
-              courseSet.dynamicCourseList.forEach((id: string) =>
-                courseGroupIds.add(id)
-              );
-            }
-          });
+        // Build course sets lookup with metadata only
+        // When includeAggregatedCoursesData=false, the response is the courseSets object directly
+        // (not wrapped in a courseSets property)
+        for (const [key, courseSet] of Object.entries(courseSetsData)) {
+          const cs = courseSet as any;
+          courseSetsLookup[key] = {
+            id: cs.courseSetGroupId || key,
+            description: cs.description,
+            name: cs.name,
+          };
         }
 
         console.log(
-          `[scrapeProgramDetails] After fetching course sets, total course IDs: ${courseGroupIds.size}`
+          `[scrapeProgramDetails] Fetched ${Object.keys(courseSetsLookup).length} course set metadata entries`
         );
       }
     }
@@ -825,13 +826,7 @@ export async function scrapeProgramDetails(
       }
     }
 
-    // Step 6: Build course sets lookup
-    const courseSetsLookup: Record<string, any> = {};
-    if (courseSetsData?.courseSets) {
-      for (const [key, courseSet] of Object.entries(courseSetsData.courseSets)) {
-        courseSetsLookup[key] = courseSet as any;
-      }
-    }
+    // Step 6: Course sets lookup is already built above
 
     // Step 7: Format as human-readable text (like the catalog website)
     let output = "";
@@ -872,13 +867,21 @@ export async function scrapeProgramDetails(
                 }
               } else if (select.type === "courseSets" && courseSetsLookup[select.value]) {
                 const courseSet = courseSetsLookup[select.value];
-                const credits = requirement.actualCredits
-                  ? `${requirement.actualCredits.min}${requirement.actualCredits.max !== requirement.actualCredits.min ? `-${requirement.actualCredits.max}` : ""} cr`
-                  : "";
+                let credits = "";
+                if (requirement.actualCredits) {
+                  const min = requirement.actualCredits.min;
+                  const max = requirement.actualCredits.max;
+                  if (max && max !== min) {
+                    credits = `${min}-${max} cr`;
+                  } else if (min) {
+                    credits = `${min} cr`;
+                  }
+                }
                 output += `  ${courseSet.description} (Course Set) ${credits}\n`;
+                output += `    [ID: ${courseSet.id}] - Use getCourseSetDetails to see available courses\n`;
               }
             } else if (selects.length > 1) {
-              // Multiple course options
+              // Multiple options (courses or course sets)
               const firstSelect = selects[0];
               if (firstSelect.type === "courses") {
                 output += `  Choose one:\n`;
@@ -889,6 +892,27 @@ export async function scrapeProgramDetails(
                     output += `    ${course.code} - ${course.name} (${credits} cr)\n`;
                   }
                 }
+              } else if (firstSelect.type === "courseSets") {
+                // Multiple course set options
+                let credits = "";
+                if (requirement.actualCredits) {
+                  const min = requirement.actualCredits.min;
+                  const max = requirement.actualCredits.max;
+                  if (max && max !== min) {
+                    credits = `${min}-${max} cr`;
+                  } else if (min) {
+                    credits = `${min} cr`;
+                  }
+                }
+                for (let i = 0; i < selects.length; i++) {
+                  const select = selects[i];
+                  if (select.type === "courseSets" && courseSetsLookup[select.value]) {
+                    const courseSet = courseSetsLookup[select.value];
+                    const prefix = i === 0 ? "  " : "  OR ";
+                    output += `${prefix}${courseSet.description} (Course Set) ${credits}\n`;
+                    output += `    [ID: ${courseSet.id}] - Use getCourseSetDetails to see available courses\n`;
+                  }
+                }
               }
             }
           }
@@ -897,24 +921,18 @@ export async function scrapeProgramDetails(
       }
     }
 
-    // Add course set details
+    // Add note about course sets
     if (Object.keys(courseSetsLookup).length > 0) {
       output += `${"=".repeat(80)}\n\n`;
-      output += `COURSE SET OPTIONS\n\n`;
+      output += `COURSE SET INFORMATION\n\n`;
+      output += `This program includes ${Object.keys(courseSetsLookup).length} course set(s). Course sets are groups of courses\n`;
+      output += `that you can choose from. To see the available courses in a course set, use the\n`;
+      output += `getCourseSetDetails tool with the course set ID shown above.\n\n`;
 
+      output += `Available course sets:\n`;
       for (const courseSet of Object.values(courseSetsLookup)) {
         const cs = courseSet as any;
-        output += `${cs.description}:\n`;
-
-        const courseList = cs.dynamicCourseList || [];
-        for (const courseGroupId of courseList) {
-          if (coursesLookup[courseGroupId]) {
-            const course = coursesLookup[courseGroupId];
-            const credits = course.credits?.creditHours?.min || course.credits?.numberOfCredits || "?";
-            output += `  ${course.code} - ${course.name} (${credits} cr)\n`;
-          }
-        }
-        output += `\n`;
+        output += `  - ${cs.description} [ID: ${cs.id}]\n`;
       }
     }
 
@@ -926,6 +944,109 @@ export async function scrapeProgramDetails(
     console.error("[scrapeProgramDetails] Error:", error);
     throw new Error(
       `Failed to fetch program details: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+}
+
+/**
+ * Fetch details for a specific course set, including all available courses
+ * @param courseSetId - The course set ID (e.g., "u4N54nvQNOppDMTpoFgr")
+ * @returns Formatted text showing the course set details and all available courses
+ */
+export async function fetchCourseSetDetails(
+  courseSetId: string
+): Promise<string> {
+  try {
+    console.log(`[fetchCourseSetDetails] Fetching course set: ${courseSetId}`);
+
+    // Fetch course set with related course data
+    const courseSetUrl = `https://app.coursedog.com/api/v1/cm/nyt01/courseSets/${courseSetId}`;
+    const params = new URLSearchParams({
+      includeRelatedData: "true",
+      effectiveDatesRange: "undefined",
+    });
+
+    // Add multiple courseColumns parameters
+    const courseColumns = ["id", "code", "subjectCode", "courseNumber", "longName", "name", "credits"];
+    courseColumns.forEach(col => params.append("courseColumns[]", col));
+
+    const response = await fetch(`${courseSetUrl}?${params.toString()}`, {
+      method: "GET",
+      headers: {
+        ...COURSEDOG_HEADERS,
+        Referer: "https://citytech.catalog.cuny.edu/programs",
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `Course set API returned ${response.status}: ${response.statusText}`
+      );
+    }
+
+    const data = await response.json();
+
+    if (!data.courseSet) {
+      return `Error: Course set ${courseSetId} not found`;
+    }
+
+    const courseSet = data.courseSet;
+    const courses = data.courses || {};
+
+    // Format output
+    let output = "";
+    output += `${courseSet.description || courseSet.name}\n`;
+    output += `${"=".repeat(80)}\n\n`;
+
+    if (courseSet.description && courseSet.name && courseSet.description !== courseSet.name) {
+      output += `Name: ${courseSet.name}\n`;
+    }
+
+    output += `Course Set ID: ${courseSet.courseSetGroupId || courseSetId}\n`;
+    output += `Type: ${courseSet.type || "Dynamic"}\n\n`;
+
+    // List all available courses
+    const courseList = courseSet.dynamicCourseList || [];
+    output += `AVAILABLE COURSES (${courseList.length} courses)\n\n`;
+
+    if (courseList.length === 0) {
+      output += `No courses available in this course set.\n`;
+    } else {
+      // Sort courses by code for better readability
+      const sortedCourses = courseList
+        .map((courseGroupId: string) => {
+          // Find course by courseGroupId
+          const course = Object.values(courses).find(
+            (c: any) => c.courseGroupId === courseGroupId
+          );
+          return course;
+        })
+        .filter((c: any) => c !== undefined)
+        .sort((a: any, b: any) => a.code.localeCompare(b.code));
+
+      for (const course of sortedCourses) {
+        const c = course as any;
+        const credits = c.credits?.creditHours?.min || c.credits?.numberOfCredits || "?";
+        output += `  ${c.code} - ${c.name} (${credits} cr)\n`;
+      }
+
+      // Show count of courses not found
+      const missingCount = courseList.length - sortedCourses.length;
+      if (missingCount > 0) {
+        output += `\n  Note: ${missingCount} course(s) could not be loaded.\n`;
+      }
+    }
+
+    console.log(
+      `[fetchCourseSetDetails] Returning ${output.length} characters of formatted text`
+    );
+    return output;
+  } catch (error) {
+    console.error("[fetchCourseSetDetails] Error:", error);
+    throw new Error(
+      `Failed to fetch course set details: ${
         error instanceof Error ? error.message : String(error)
       }`
     );

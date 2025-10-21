@@ -83,6 +83,18 @@ USING TOOLS EFFECTIVELY:
 4. Call getProgramCourses(programUrl)
 5. Parse and present ONLY the information the user asked for
 
+**Course Sets:**
+- Course sets are groups of courses that students can choose from (e.g., "Flexible Core Creative Expression")
+- When getProgramCourses shows a course set, it includes the course set ID
+- To see what courses are in a course set, use getCourseSetDetails with that ID
+- Course sets allow students to choose from multiple courses to fulfill a requirement
+- Example: A student might choose from "Flexible Core Creative Expression" OR "Flexible Core Individual and Society"
+
+**Using getCourseSetDetails:**
+1. When you see a course set in program requirements, note its ID (shown as [ID: xxx])
+2. If the user asks about that course set, call getCourseSetDetails(courseSetId)
+3. This returns all courses the student can choose from in that set
+
 **Memory:**
 - Reuse data from previous tool calls when possible
 - Don't call listPrograms multiple times if you already have program URLs from earlier in the conversation`;
