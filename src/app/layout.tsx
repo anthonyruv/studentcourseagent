@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI Course Advisor",
+  title: "City TechAI Course Advisor",
 };
 
 export default function RootLayout({

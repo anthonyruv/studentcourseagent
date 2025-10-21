@@ -92,7 +92,7 @@ export function ConversationPromptInput() {
                 <Sparkle className="size-5 fill-[hsl(25_95%_53%)] text-[hsl(25_95%_53%)]" />
                 <div className="flex flex-col gap-1">
                   <h2 className="text-lg font-medium text-neutral-900 dark:text-neutral-100">
-                    AI Course Advisor
+                    City Tech AI Course Advisor
                   </h2>
                   <p className="text-sm text-muted-foreground">
                     Ask me anything about courses, programs, and eligibility
