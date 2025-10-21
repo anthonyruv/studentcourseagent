@@ -423,14 +423,9 @@ async function getBrowserConfig() {
  * Automatically handles pagination and returns all content combined
  */
 export async function scrapePrograms(): Promise<string> {
-  let browser: Browser | null = null;
-
   try {
     console.log("[scrapePrograms] Starting to scrape programs...");
-    const config = await getBrowserConfig();
-    console.log("[scrapePrograms] Launching browser...");
-    browser = await puppeteer.launch(config);
-    console.log("[scrapePrograms] Browser launched successfully");
+    const browser = await getSharedBrowser();
 
     const page = await browser.newPage();
 
@@ -595,13 +590,43 @@ export async function scrapePrograms(): Promise<string> {
         error instanceof Error ? error.message : String(error)
       }`
     );
-  } finally {
-    if (browser) {
-      console.log("[scrapePrograms] Closing browser...");
-      await browser.close();
-      console.log("[scrapePrograms] Browser closed");
-    }
   }
+  // Note: We DON'T close the shared browser - it will be reused
+  // The browser will be cleaned up automatically when the serverless function terminates
+}
+
+// Shared browser instance for multiple requests (reduces cold start overhead)
+let sharedBrowser: Browser | null = null;
+let browserLaunchPromise: Promise<Browser> | null = null;
+
+/**
+ * Get or create a shared browser instance
+ */
+async function getSharedBrowser(): Promise<Browser> {
+  // If browser exists and is still connected, return it
+  if (sharedBrowser && sharedBrowser.isConnected()) {
+    console.log("[getSharedBrowser] Reusing existing browser instance");
+    return sharedBrowser;
+  }
+
+  // If a launch is already in progress, wait for it
+  if (browserLaunchPromise) {
+    console.log("[getSharedBrowser] Waiting for in-progress browser launch");
+    return browserLaunchPromise;
+  }
+
+  // Launch a new browser
+  console.log("[getSharedBrowser] Launching new browser instance");
+  browserLaunchPromise = (async () => {
+    const config = await getBrowserConfig();
+    const browser = await puppeteer.launch(config);
+    sharedBrowser = browser;
+    browserLaunchPromise = null;
+    console.log("[getSharedBrowser] Browser launched successfully");
+    return browser;
+  })();
+
+  return browserLaunchPromise;
 }
 
 /**
@@ -611,15 +636,11 @@ export async function scrapePrograms(): Promise<string> {
 export async function scrapeProgramDetails(
   programUrl: string
 ): Promise<string> {
-  let browser: Browser | null = null;
   let page = null;
 
   try {
     console.log(`[scrapeProgramDetails] Starting to scrape ${programUrl}`);
-    const config = await getBrowserConfig();
-    console.log("[scrapeProgramDetails] Launching browser...");
-    browser = await puppeteer.launch(config);
-    console.log("[scrapeProgramDetails] Browser launched successfully");
+    const browser = await getSharedBrowser();
 
     page = await browser.newPage();
 
@@ -663,10 +684,7 @@ export async function scrapeProgramDetails(
       await page.close();
       console.log("[scrapeProgramDetails] Page closed");
     }
-    if (browser) {
-      console.log("[scrapeProgramDetails] Closing browser...");
-      await browser.close();
-      console.log("[scrapeProgramDetails] Browser closed");
-    }
+    // Note: We DON'T close the shared browser - it will be reused
+    // The browser will be cleaned up automatically when the serverless function terminates
   }
 }

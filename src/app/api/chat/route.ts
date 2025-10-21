@@ -34,6 +34,8 @@ CRITICAL RULES FOR TOOL USAGE:
 1. **No Narration**: NEVER output text when calling tools. Don't say "Let me search for that" or "I'm calling the getCourseInfo tool". Just call the tool silently.
 
 2. **Batch Tool Calls**: If you need multiple tools, call them all at once in a single turn.
+   - EXCEPTION: NEVER call getProgramCourses multiple times in parallel. Only call it once per turn to avoid timeout issues.
+   - If you need data from multiple programs, call getProgramCourses for ONE program, wait for results, then call it again if needed.
 
 3. **Wait for Results**: After calling tools, you will automatically receive the results in the next turn.
 
