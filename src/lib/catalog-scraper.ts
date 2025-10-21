@@ -4,11 +4,69 @@
  */
 
 const CATALOG_BASE_URL = "https://citytech.catalog.cuny.edu";
+const FETCH_TIMEOUT = 10000; // 10 seconds
+const MAX_RETRIES = 3;
+const RETRY_DELAY = 1000; // 1 second
 
 interface NavItem {
   title: string;
   url: string;
   children?: NavItem[];
+}
+
+/**
+ * Fetch with timeout and retry logic
+ */
+async function fetchWithRetry(
+  url: string,
+  options: RequestInit = {},
+  retries = MAX_RETRIES
+): Promise<Response> {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      console.log(`[fetchWithRetry] Attempt ${attempt}/${retries} for ${url}`);
+
+      // Create abort controller for timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+
+      const response = await fetch(url, {
+        ...options,
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      console.log(`[fetchWithRetry] Success on attempt ${attempt}`);
+      return response;
+    } catch (error) {
+      const isLastAttempt = attempt === retries;
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+
+      console.error(
+        `[fetchWithRetry] Attempt ${attempt}/${retries} failed: ${errorMessage}`
+      );
+
+      if (isLastAttempt) {
+        throw new Error(
+          `Failed after ${retries} attempts: ${errorMessage}`
+        );
+      }
+
+      // Exponential backoff: wait longer between each retry
+      const delay = RETRY_DELAY * Math.pow(2, attempt - 1);
+      console.log(`[fetchWithRetry] Retrying in ${delay}ms...`);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+
+  // This should never be reached due to the throw in the loop
+  throw new Error("Unexpected error in fetchWithRetry");
 }
 
 /**
@@ -21,17 +79,13 @@ export async function scrapeCatalogHomepage(): Promise<{
   try {
     console.log("[scrapeCatalogHomepage] Fetching homepage...");
 
-    const response = await fetch(CATALOG_BASE_URL, {
+    const response = await fetchWithRetry(CATALOG_BASE_URL, {
       headers: {
         Accept: "text/html",
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
       },
     });
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch homepage: ${response.status}`);
-    }
 
     const html = await response.text();
 
@@ -233,19 +287,13 @@ export async function fetchCatalogPage(pageUrl: string): Promise<string> {
   try {
     console.log(`[fetchCatalogPage] Fetching: ${pageUrl}`);
 
-    const response = await fetch(pageUrl, {
+    const response = await fetchWithRetry(pageUrl, {
       headers: {
         Accept: "text/html",
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
       },
     });
-
-    if (!response.ok) {
-      throw new Error(
-        `Failed to fetch page: ${response.status} ${response.statusText}`
-      );
-    }
 
     const html = await response.text();
 
