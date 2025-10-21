@@ -130,6 +130,94 @@ async function fetchPrerequisitesAPI(requirementGroupId: string): Promise<any> {
 }
 
 /**
+ * Dynamically discover available terms by probing the API
+ * Caches results for 1 hour to avoid excessive API calls
+ */
+let cachedTerms: any[] | null = null;
+let termsCacheTime: number = 0;
+const TERMS_CACHE_DURATION = 60 * 60 * 1000; // 1 hour
+
+export async function fetchAvailableTerms(): Promise<any[]> {
+  // Return cached terms if still valid
+  if (cachedTerms && Date.now() - termsCacheTime < TERMS_CACHE_DURATION) {
+    console.log(`[fetchAvailableTerms] Returning ${cachedTerms.length} cached terms`);
+    return cachedTerms;
+  }
+
+  console.log(`[fetchAvailableTerms] Discovering available terms...`);
+  const terms: any[] = [];
+
+  // Probe a range of term IDs to find which ones are active
+  // Term IDs appear to increment over time
+  // We'll check a reasonable range around the current expected terms
+  const currentYear = new Date().getFullYear();
+  const startTermId = 1255; // Start from a known older term
+  const endTermId = 1275; // Check ahead a bit for future terms
+
+  // Use a test course that's likely to have sections
+  const testCourseId = "0369841"; // TLOG1001 - commonly offered course
+
+  for (let termId = startTermId; termId <= endTermId; termId++) {
+    try {
+      const apiUrl = `https://app.coursedog.com/api/v1/ca/nyt01/sections/${termId}/${testCourseId}`;
+      const params = new URLSearchParams({
+        includeRelatedData: "true",
+        returnFields: "startDate,endDate",
+      });
+
+      const response = await fetch(`${apiUrl}?${params.toString()}`, {
+        method: "GET",
+        headers: COURSEDOG_HEADERS,
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.sections && data.sections.length > 0) {
+          const section = data.sections[0];
+          if (section.startDate && section.endDate) {
+            // Determine semester and year from dates
+            const startDate = new Date(section.startDate);
+            const month = startDate.getMonth() + 1; // 1-12
+            const year = startDate.getFullYear();
+
+            let semester = "Unknown";
+            if (month >= 1 && month <= 5) {
+              semester = "Spring";
+            } else if (month >= 6 && month <= 7) {
+              semester = "Summer";
+            } else if (month >= 8 && month <= 12) {
+              semester = "Fall";
+            }
+
+            terms.push({
+              id: termId.toString(),
+              displayName: `${semester} ${year}`,
+              semester,
+              year,
+              startDate: section.startDate,
+              endDate: section.endDate,
+            });
+
+            console.log(`[fetchAvailableTerms] Found term ${termId}: ${semester} ${year}`);
+          }
+        }
+      }
+    } catch (error) {
+      // Silently skip invalid terms
+      console.log(`[fetchAvailableTerms] Term ${termId} not available`);
+    }
+  }
+
+  console.log(`[fetchAvailableTerms] Discovered ${terms.length} available terms`);
+
+  // Cache the results
+  cachedTerms = terms;
+  termsCacheTime = Date.now();
+
+  return terms;
+}
+
+/**
  * Fetch course sections with times, professors, and enrollment
  * Returns raw API response or null if not available
  */
@@ -172,10 +260,16 @@ async function fetchCourseSectionsAPI(
  * Returns raw JSON data as a string for the AI to interpret.
  *
  * This replaces the Puppeteer-based searchCourse function.
+ *
+ * @param courseCode - The course code to search for
+ * @param termId - Optional term ID to filter sections. If not provided, fetches sections for all available terms.
  */
-export async function searchCourse(courseCode: string): Promise<string> {
+export async function searchCourse(
+  courseCode: string,
+  termId?: string
+): Promise<string> {
   try {
-    console.log(`[searchCourse] Searching for course: ${courseCode}`);
+    console.log(`[searchCourse] Searching for course: ${courseCode}, term: ${termId || "all"}`);
 
     // Format course code with space if needed (e.g., "ENG1101" -> "ENG 1101")
     let formattedCode = courseCode.trim();
@@ -190,7 +284,7 @@ export async function searchCourse(courseCode: string): Promise<string> {
       searchResults: null,
       courseDetails: null,
       prerequisites: null,
-      sections: null,
+      sectionsByTerm: {},
     };
 
     // Step 1: Search for the course
@@ -229,17 +323,46 @@ export async function searchCourse(courseCode: string): Promise<string> {
       }
     }
 
-    // Step 4: Fetch course sections (optional)
+    // Step 4: Fetch course sections
     try {
-      const currentTerm = "1259"; // Current/upcoming term
-      const sectionsData = await fetchCourseSectionsAPI(
-        currentTerm,
-        course.courseGroupId
-      );
-      apiData.sections = sectionsData;
+      if (termId) {
+        // Fetch sections for specific term only
+        console.log(`[searchCourse] Fetching sections for term ${termId}`);
+        const sectionsData = await fetchCourseSectionsAPI(
+          termId,
+          course.courseGroupId
+        );
+        if (sectionsData) {
+          apiData.sectionsByTerm[termId] = sectionsData;
+        }
+      } else {
+        // Fetch sections for all available terms
+        console.log(`[searchCourse] Fetching available terms...`);
+        const availableTerms = await fetchAvailableTerms();
+        console.log(`[searchCourse] Fetching sections for ${availableTerms.length} terms`);
+
+        for (const term of availableTerms) {
+          const sectionsData = await fetchCourseSectionsAPI(
+            term.id,
+            course.courseGroupId
+          );
+          if (sectionsData && sectionsData.sections && sectionsData.sections.length > 0) {
+            apiData.sectionsByTerm[term.id] = {
+              ...sectionsData,
+              termInfo: {
+                displayName: term.displayName,
+                semester: term.semester,
+                year: term.year,
+                startDate: term.startDate,
+                endDate: term.endDate,
+              },
+            };
+          }
+        }
+      }
     } catch (error) {
       console.log(`[searchCourse] Could not fetch sections: ${error}`);
-      apiData.sections = { error: "Sections not available" };
+      apiData.sectionsByTerm = { error: "Sections not available" };
     }
 
     // Return raw JSON data for AI to interpret
@@ -417,184 +540,6 @@ async function getBrowserConfig() {
     );
   }
 }
-
-/**
- * Scrapes all programs from CUNY City Tech catalog
- * Automatically handles pagination and returns all content combined
- */
-export async function scrapePrograms(): Promise<string> {
-  try {
-    console.log("[scrapePrograms] Starting to scrape programs...");
-    const browser = await getSharedBrowser();
-
-    const page = await browser.newPage();
-
-    // Aggressive anti-detection measures
-    await page.evaluateOnNewDocument(() => {
-      // Remove webdriver flag
-      Object.defineProperty(navigator, "webdriver", {
-        get: () => false,
-      });
-
-      // Mock chrome object
-      (window as any).chrome = {
-        runtime: {},
-      };
-
-      // Mock permissions
-      const originalQuery = window.navigator.permissions.query;
-      window.navigator.permissions.query = (parameters: any) =>
-        parameters.name === "notifications"
-          ? Promise.resolve({
-              state: Notification.permission,
-            } as PermissionStatus)
-          : originalQuery(parameters);
-    });
-
-    // Set viewport and user agent for proper rendering
-    await page.setViewport({ width: 1920, height: 1080 });
-    await page.setUserAgent(
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
-    );
-
-    // Intercept network requests to find API endpoints
-    const apiCalls: string[] = [];
-    await page.setRequestInterception(true);
-    page.on("request", (request) => {
-      const url = request.url();
-      if (
-        url.includes("api") ||
-        url.includes("json") ||
-        url.includes("programs")
-      ) {
-        apiCalls.push(`${request.method()} ${url}`);
-      }
-      request.continue();
-    });
-
-    let allContent: string[] = [];
-    let currentPage = 1;
-    let hasMorePages = true;
-
-    while (hasMorePages) {
-      const url = `https://citytech.catalog.cuny.edu/programs?page=${currentPage}`;
-      console.log(`[scrapePrograms] Navigating to page ${currentPage}: ${url}`);
-
-      await page.goto(url, {
-        waitUntil: "networkidle0",
-        timeout: 60000,
-      });
-      console.log(`[scrapePrograms] Page ${currentPage} network idle`);
-
-      // Debug: Check what's on the page
-      const pageStructure = await page.evaluate(() => {
-        return {
-          hasTable: !!document.querySelector("table"),
-          hasTr: !!document.querySelector("table tbody tr"),
-          noResults: document
-            .querySelector('[role="status"]')
-            ?.textContent?.trim(),
-          bodyLength: document.body.innerHTML.length,
-          title: document.title,
-        };
-      });
-      console.log(
-        `[scrapePrograms] Page ${currentPage} structure:`,
-        JSON.stringify(pageStructure)
-      );
-
-      // Take screenshot for debugging (only on first page, only in production)
-      if (currentPage === 1 && process.env.NODE_ENV !== "development") {
-        try {
-          const screenshotBuffer = await page.screenshot({
-            path: "/tmp/puppeteer-debug.png",
-            fullPage: true,
-          });
-          console.log(
-            `[scrapePrograms] Screenshot saved to /tmp/puppeteer-debug.png (${screenshotBuffer.length} bytes)`
-          );
-        } catch (err) {
-          console.log(`[scrapePrograms] Could not save screenshot:`, err);
-        }
-      }
-
-      // Wait for table to load
-      try {
-        await page.waitForSelector("table tbody tr", { timeout: 15000 });
-        console.log(`[scrapePrograms] Page ${currentPage} table loaded`);
-      } catch (error) {
-        console.log(
-          `[scrapePrograms] Page ${currentPage} - No table found, waiting extra time...`
-        );
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-      }
-
-      // Get the main content and check for pagination
-      const pageData = await page.evaluate(() => {
-        const main =
-          document.querySelector("main") ||
-          document.querySelector("#main") ||
-          document.body;
-        // USE innerHTML NOT innerText - we need the HTML tags!
-        const content = main.innerHTML;
-
-        // Check if there's a next page button/link
-        const nextButton =
-          document.querySelector('a[rel="next"]') ||
-          document.querySelector(".next") ||
-          document.querySelector('[aria-label*="next" i]');
-
-        return {
-          content,
-          hasNext: !!nextButton && !nextButton.classList.contains("disabled"),
-        };
-      });
-
-      console.log(
-        `[scrapePrograms] Page ${currentPage}: Extracted ${pageData.content.length} characters`
-      );
-      allContent.push(pageData.content);
-
-      if (!pageData.hasNext) {
-        console.log(
-          `[scrapePrograms] No more pages found after page ${currentPage}`
-        );
-        hasMorePages = false;
-      } else {
-        currentPage++;
-        console.log(`[scrapePrograms] Moving to page ${currentPage}...`);
-      }
-
-      // Safety limit
-      if (currentPage > 5) {
-        console.log("[scrapePrograms] Safety limit reached (5 pages max)");
-        hasMorePages = false;
-      }
-    }
-
-    await page.close();
-    const combinedContent = allContent.join("\n\n=== NEXT PAGE ===\n\n");
-    console.log(`[scrapePrograms] Total pages scraped: ${currentPage}`);
-    console.log(
-      `[scrapePrograms] Total content length: ${combinedContent.length} characters`
-    );
-    console.log(
-      `[scrapePrograms] API calls detected:`,
-      JSON.stringify(apiCalls)
-    );
-    return combinedContent;
-  } catch (error) {
-    console.error("[scrapePrograms] Fatal error:", error);
-    throw new Error(
-      `Failed to scrape programs: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-  }
-  // Note: We DON'T close the shared browser - it will be reused
-  // The browser will be cleaned up automatically when the serverless function terminates
-}
-
 // Shared browser instance for multiple requests (reduces cold start overhead)
 let sharedBrowser: Browser | null = null;
 let browserLaunchPromise: Promise<Browser> | null = null;
@@ -682,9 +627,7 @@ export async function scrapeProgramDetails(
     }
 
     const programsData = await programsResponse.json();
-    const program = programsData.data?.find(
-      (p: any) => p.code === programCode
-    );
+    const program = programsData.data?.find((p: any) => p.code === programCode);
 
     if (!program) {
       return JSON.stringify(
@@ -749,14 +692,15 @@ export async function scrapeProgramDetails(
       `[scrapeProgramDetails] Found ${courseGroupIds.size} course IDs and ${courseSetGroupIds.size} course set IDs`
     );
 
-    // Step 4: Fetch course sets to get additional course IDs
-    let courseSetsData: any = null;
+    // Step 4: Fetch course set metadata (names/descriptions only, not all courses)
+    let courseSetsLookup: Record<string, any> = {};
     if (courseSetGroupIds.size > 0) {
-      const courseSetsUrl = "https://app.coursedog.com/api/v1/cm/nyt01/courseSets";
+      const courseSetsUrl =
+        "https://app.coursedog.com/api/v1/cm/nyt01/courseSets";
       const courseSetsParams = new URLSearchParams({
         courseSetGroupIds: Array.from(courseSetGroupIds).join(","),
         effectiveDatesRange: "2021-05-01",
-        includeAggregatedCoursesData: "true",
+        includeAggregatedCoursesData: "false", // Changed to false - don't fetch courses yet
       });
 
       const courseSetsResponse = await fetch(
@@ -771,21 +715,24 @@ export async function scrapeProgramDetails(
       );
 
       if (courseSetsResponse.ok) {
-        courseSetsData = await courseSetsResponse.json();
+        const courseSetsData = await courseSetsResponse.json();
 
-        // Extract course IDs from course sets
-        if (courseSetsData.courseSets) {
-          Object.values(courseSetsData.courseSets).forEach((courseSet: any) => {
-            if (courseSet.dynamicCourseList) {
-              courseSet.dynamicCourseList.forEach((id: string) =>
-                courseGroupIds.add(id)
-              );
-            }
-          });
+        // Build course sets lookup with metadata only
+        // When includeAggregatedCoursesData=false, the response is the courseSets object directly
+        // (not wrapped in a courseSets property)
+        for (const [key, courseSet] of Object.entries(courseSetsData)) {
+          const cs = courseSet as any;
+          courseSetsLookup[key] = {
+            id: cs.courseSetGroupId || key,
+            description: cs.description,
+            name: cs.name,
+          };
         }
 
         console.log(
-          `[scrapeProgramDetails] After fetching course sets, total course IDs: ${courseGroupIds.size}`
+          `[scrapeProgramDetails] Fetched ${
+            Object.keys(courseSetsLookup).length
+          } course set metadata entries`
         );
       }
     }
@@ -814,7 +761,9 @@ export async function scrapeProgramDetails(
       if (coursesResponse.ok) {
         const fullCoursesData = await coursesResponse.json();
         console.log(
-          `[scrapeProgramDetails] Fetched ${Object.keys(fullCoursesData).length} courses`
+          `[scrapeProgramDetails] Fetched ${
+            Object.keys(fullCoursesData).length
+          } courses`
         );
 
         // Build lookup by courseGroupId for easy access
@@ -825,13 +774,7 @@ export async function scrapeProgramDetails(
       }
     }
 
-    // Step 6: Build course sets lookup
-    const courseSetsLookup: Record<string, any> = {};
-    if (courseSetsData?.courseSets) {
-      for (const [key, courseSet] of Object.entries(courseSetsData.courseSets)) {
-        courseSetsLookup[key] = courseSet as any;
-      }
-    }
+    // Step 6: Course sets lookup is already built above
 
     // Step 7: Format as human-readable text (like the catalog website)
     let output = "";
@@ -852,7 +795,9 @@ export async function scrapeProgramDetails(
       output += `PROGRAM REQUIREMENTS\n\n`;
 
       if (degreeMap.semesters && degreeMap.semesters.length > 0) {
-        output += `Degree Map: ${degreeMap.degreeMapName || "Recommended Course Sequence"}\n\n`;
+        output += `Degree Map: ${
+          degreeMap.degreeMapName || "Recommended Course Sequence"
+        }\n\n`;
 
         for (const semester of degreeMap.semesters) {
           output += `${semester.year} - ${semester.semester}\n`;
@@ -865,28 +810,72 @@ export async function scrapeProgramDetails(
               const select = selects[0];
               if (select.type === "courses" && coursesLookup[select.value]) {
                 const course = coursesLookup[select.value];
-                const credits = course.credits?.creditHours?.min || course.credits?.numberOfCredits || "?";
+                const credits =
+                  course.credits?.creditHours?.min ||
+                  course.credits?.numberOfCredits ||
+                  "?";
                 output += `  ${course.code} - ${course.name} (${credits} cr)\n`;
                 if (requirement.courseRequirementGroupFreeText) {
                   output += `    Note: ${requirement.courseRequirementGroupFreeText}\n`;
                 }
-              } else if (select.type === "courseSets" && courseSetsLookup[select.value]) {
+              } else if (
+                select.type === "courseSets" &&
+                courseSetsLookup[select.value]
+              ) {
                 const courseSet = courseSetsLookup[select.value];
-                const credits = requirement.actualCredits
-                  ? `${requirement.actualCredits.min}${requirement.actualCredits.max !== requirement.actualCredits.min ? `-${requirement.actualCredits.max}` : ""} cr`
-                  : "";
+                let credits = "";
+                if (requirement.actualCredits) {
+                  const min = requirement.actualCredits.min;
+                  const max = requirement.actualCredits.max;
+                  if (max && max !== min) {
+                    credits = `${min}-${max} cr`;
+                  } else if (min) {
+                    credits = `${min} cr`;
+                  }
+                }
                 output += `  ${courseSet.description} (Course Set) ${credits}\n`;
+                output += `    [ID: ${courseSet.id}] - Use getCourseSetDetails to see available courses\n`;
               }
             } else if (selects.length > 1) {
-              // Multiple course options
+              // Multiple options (courses or course sets)
               const firstSelect = selects[0];
               if (firstSelect.type === "courses") {
                 output += `  Choose one:\n`;
                 for (const select of selects) {
-                  if (select.type === "courses" && coursesLookup[select.value]) {
+                  if (
+                    select.type === "courses" &&
+                    coursesLookup[select.value]
+                  ) {
                     const course = coursesLookup[select.value];
-                    const credits = course.credits?.creditHours?.min || course.credits?.numberOfCredits || "?";
+                    const credits =
+                      course.credits?.creditHours?.min ||
+                      course.credits?.numberOfCredits ||
+                      "?";
                     output += `    ${course.code} - ${course.name} (${credits} cr)\n`;
+                  }
+                }
+              } else if (firstSelect.type === "courseSets") {
+                // Multiple course set options
+                let credits = "";
+                if (requirement.actualCredits) {
+                  const min = requirement.actualCredits.min;
+                  const max = requirement.actualCredits.max;
+                  if (max && max !== min) {
+                    credits = `${min}-${max} cr`;
+                  } else if (min) {
+                    credits = `${min} cr`;
+                  }
+                }
+                for (let i = 0; i < selects.length; i++) {
+                  const select = selects[i];
+                  if (
+                    select.type === "courseSets" &&
+                    courseSetsLookup[select.value]
+                  ) {
+                    const courseSet = courseSetsLookup[select.value];
+                    const prefix = i === 0 ? "  " : "  OR ";
+                    output += `${prefix}${courseSet.description} (Course Set) ${credits}\n`;
+                    output += `    [ID: ${courseSet.id}] - Use getCourseSetDetails to see available courses\n`;
                   }
                 }
               }
@@ -897,24 +886,20 @@ export async function scrapeProgramDetails(
       }
     }
 
-    // Add course set details
+    // Add note about course sets
     if (Object.keys(courseSetsLookup).length > 0) {
       output += `${"=".repeat(80)}\n\n`;
-      output += `COURSE SET OPTIONS\n\n`;
+      output += `COURSE SET INFORMATION\n\n`;
+      output += `This program includes ${
+        Object.keys(courseSetsLookup).length
+      } course set(s). Course sets are groups of courses\n`;
+      output += `that you can choose from. To see the available courses in a course set, use the\n`;
+      output += `getCourseSetDetails tool with the course set ID shown above.\n\n`;
 
+      output += `Available course sets:\n`;
       for (const courseSet of Object.values(courseSetsLookup)) {
         const cs = courseSet as any;
-        output += `${cs.description}:\n`;
-
-        const courseList = cs.dynamicCourseList || [];
-        for (const courseGroupId of courseList) {
-          if (coursesLookup[courseGroupId]) {
-            const course = coursesLookup[courseGroupId];
-            const credits = course.credits?.creditHours?.min || course.credits?.numberOfCredits || "?";
-            output += `  ${course.code} - ${course.name} (${credits} cr)\n`;
-          }
-        }
-        output += `\n`;
+        output += `  - ${cs.description} [ID: ${cs.id}]\n`;
       }
     }
 
@@ -926,6 +911,122 @@ export async function scrapeProgramDetails(
     console.error("[scrapeProgramDetails] Error:", error);
     throw new Error(
       `Failed to fetch program details: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+}
+
+/**
+ * Fetch details for a specific course set, including all available courses
+ * @param courseSetId - The course set ID (e.g., "u4N54nvQNOppDMTpoFgr")
+ * @returns Formatted text showing the course set details and all available courses
+ */
+export async function fetchCourseSetDetails(
+  courseSetId: string
+): Promise<string> {
+  try {
+    console.log(`[fetchCourseSetDetails] Fetching course set: ${courseSetId}`);
+
+    // Fetch course set with related course data
+    const courseSetUrl = `https://app.coursedog.com/api/v1/cm/nyt01/courseSets/${courseSetId}`;
+    const params = new URLSearchParams({
+      includeRelatedData: "true",
+      effectiveDatesRange: "undefined",
+    });
+
+    // Add multiple courseColumns parameters
+    const courseColumns = [
+      "id",
+      "code",
+      "subjectCode",
+      "courseNumber",
+      "longName",
+      "name",
+      "credits",
+    ];
+    courseColumns.forEach((col) => params.append("courseColumns[]", col));
+
+    const response = await fetch(`${courseSetUrl}?${params.toString()}`, {
+      method: "GET",
+      headers: {
+        ...COURSEDOG_HEADERS,
+        Referer: "https://citytech.catalog.cuny.edu/programs",
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `Course set API returned ${response.status}: ${response.statusText}`
+      );
+    }
+
+    const data = await response.json();
+
+    if (!data.courseSet) {
+      return `Error: Course set ${courseSetId} not found`;
+    }
+
+    const courseSet = data.courseSet;
+    const courses = data.courses || {};
+
+    // Format output
+    let output = "";
+    output += `${courseSet.description || courseSet.name}\n`;
+    output += `${"=".repeat(80)}\n\n`;
+
+    if (
+      courseSet.description &&
+      courseSet.name &&
+      courseSet.description !== courseSet.name
+    ) {
+      output += `Name: ${courseSet.name}\n`;
+    }
+
+    output += `Course Set ID: ${courseSet.courseSetGroupId || courseSetId}\n`;
+    output += `Type: ${courseSet.type || "Dynamic"}\n\n`;
+
+    // List all available courses
+    const courseList = courseSet.dynamicCourseList || [];
+    output += `AVAILABLE COURSES (${courseList.length} courses)\n\n`;
+
+    if (courseList.length === 0) {
+      output += `No courses available in this course set.\n`;
+    } else {
+      // Sort courses by code for better readability
+      const sortedCourses = courseList
+        .map((courseGroupId: string) => {
+          // Find course by courseGroupId
+          const course = Object.values(courses).find(
+            (c: any) => c.courseGroupId === courseGroupId
+          );
+          return course;
+        })
+        .filter((c: any) => c !== undefined)
+        .sort((a: any, b: any) => a.code.localeCompare(b.code));
+
+      for (const course of sortedCourses) {
+        const c = course as any;
+        const credits =
+          c.credits?.creditHours?.min || c.credits?.numberOfCredits || "?";
+        output += `  ${c.code} - ${c.name} (${credits} cr)\n`;
+      }
+
+      // Show count of courses not found
+      const missingCount = courseList.length - sortedCourses.length;
+      if (missingCount > 0) {
+        output += `\n  Note: ${missingCount} course(s) could not be loaded.\n`;
+      }
+    }
+
+    console.log(
+      `[fetchCourseSetDetails] Returning ${output.length} characters of formatted text`
+    );
+    return output;
+  } catch (error) {
+    console.error("[fetchCourseSetDetails] Error:", error);
+    throw new Error(
+      `Failed to fetch course set details: ${
         error instanceof Error ? error.message : String(error)
       }`
     );

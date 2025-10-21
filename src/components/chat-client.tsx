@@ -18,6 +18,8 @@ import {
   ChatContainerContent,
 } from "@/components/ui/chat-container";
 import { ScrollButton } from "@/components/ui/scroll-button";
+import { Source, SourceTrigger, SourceContent } from "@/components/ui/source";
+import rehypeRaw from "rehype-raw";
 
 // Helper function to get friendly tool name for loading states
 function getToolLoadingMessage(toolName: string): string {
@@ -187,7 +189,26 @@ export function ConversationPromptInput() {
                             {textContent}
                           </div>
                         ) : (
-                          <Streamdown>{textContent}</Streamdown>
+                          <Streamdown
+                            rehypePlugins={[rehypeRaw]}
+                            components={
+                              {
+                                citesource: (props: any) => <Source {...props} />,
+                                citetrigger: (props: any) => {
+                                  // Convert HTML attributes to React props
+                                  const reactProps = {
+                                    ...props,
+                                    showFavicon: props.showfavicon === "true" || props.showfavicon === true,
+                                  };
+                                  delete reactProps.showfavicon;
+                                  return <SourceTrigger {...reactProps} />;
+                                },
+                                citecontent: (props: any) => <SourceContent {...props} />,
+                              } as any
+                            }
+                          >
+                            {textContent}
+                          </Streamdown>
                         )}
                       </div>
                     )}
