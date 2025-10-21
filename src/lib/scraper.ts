@@ -399,6 +399,13 @@ async function getBrowserConfig() {
         "--disable-web-security",
         "--disable-features=IsolateOrigins,site-per-process",
         "--disable-blink-features=AutomationControlled",
+        // Performance optimizations for serverless
+        "--single-process",
+        "--no-zygote",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--disable-software-rasterizer",
+        "--disable-extensions",
       ],
     };
   } catch (error) {
@@ -624,10 +631,13 @@ export async function scrapeProgramDetails(
 
     console.log(`[scrapeProgramDetails] Navigating to ${programUrl}`);
     await page.goto(programUrl, {
-      waitUntil: "networkidle2",
-      timeout: 30000,
+      waitUntil: "domcontentloaded", // Less strict - faster
+      timeout: 55000, // Increased from 30s to 55s (accounting for cold starts)
     });
     console.log("[scrapeProgramDetails] Page loaded successfully");
+
+    // Wait a bit for dynamic content to load
+    await new Promise((resolve) => setTimeout(resolve, 2000));
 
     const content = await page.evaluate(() => {
       const main =
