@@ -652,10 +652,17 @@ export async function scrapeProgramDetails(
 
     console.log(`[scrapeProgramDetails] Navigating to ${programUrl}`);
     await page.goto(programUrl, {
-      waitUntil: "domcontentloaded", // Less strict - faster
-      timeout: 55000, // Increased from 30s to 55s (accounting for cold starts)
+      waitUntil: "networkidle0", // Wait for all network requests to finish
+      timeout: 45000,
     });
-    console.log("[scrapeProgramDetails] Page loaded successfully");
+
+    // Log the actual URL after navigation (in case of redirects)
+    const finalUrl = page.url();
+    console.log(`[scrapeProgramDetails] Final URL after navigation: ${finalUrl}`);
+
+    // Check the page title to verify we're on the right page
+    const title = await page.title();
+    console.log(`[scrapeProgramDetails] Page title: ${title}`);
 
     // Wait for the course requirements section to load (CourseDog uses client-side JS)
     console.log(
@@ -677,18 +684,41 @@ export async function scrapeProgramDetails(
     }
 
     // Additional wait to ensure all dynamic content has rendered
-    await new Promise((resolve) => setTimeout(resolve, 20000));
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+
+    // Debug: Log what elements are actually on the page
+    const pageDebugInfo = await page.evaluate(() => {
+      const main =
+        document.querySelector("main") ||
+        document.querySelector("#main") ||
+        document.body;
+
+      return {
+        hasMain: !!document.querySelector("main"),
+        hasRequirement: !!document.querySelector(".requirement"),
+        hasCourseTable: !!document.querySelector('table'),
+        htmlSnippet: main.innerHTML.substring(0, 500), // First 500 chars of HTML for debugging
+        textSnippet: main.innerText.substring(0, 500), // First 500 chars of text for debugging
+      };
+    });
+    console.log(
+      `[scrapeProgramDetails] Page debug info:`,
+      JSON.stringify(pageDebugInfo, null, 2)
+    );
 
     const content = await page.evaluate(() => {
       const main =
         document.querySelector("main") ||
         document.querySelector("#main") ||
         document.body;
-      return main.innerText;
+      return main.innerText; // Returns ALL text, not truncated
     });
 
     console.log(
       `[scrapeProgramDetails] Extracted ${content.length} characters of content`
+    );
+    console.log(
+      `[scrapeProgramDetails] Content preview (first 300 chars): ${content.substring(0, 300)}...`
     );
     return content;
   } catch (error) {
