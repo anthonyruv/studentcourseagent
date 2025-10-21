@@ -653,7 +653,7 @@ export async function scrapeProgramDetails(
     console.log(`[scrapeProgramDetails] Navigating to ${programUrl}`);
     await page.goto(programUrl, {
       waitUntil: "networkidle0", // Wait for all network requests to finish
-      timeout: 45000,
+      timeout: 30000, // Reduced to 30s to stay within 60s total time budget
     });
 
     // Log the actual URL after navigation (in case of redirects)
@@ -668,23 +668,58 @@ export async function scrapeProgramDetails(
     console.log(
       "[scrapeProgramDetails] Waiting for course content to render..."
     );
+
+    // Strategy 1: Wait for common CourseDog course elements (longer timeout for serverless)
     try {
-      // Wait for either the requirements section or timeout after 10 seconds
       await page.waitForSelector(
-        '.requirement, [class*="requirement"], table, .course',
+        '.requirement, [class*="requirement"], [class*="course"], .course-name, [data-course]',
         {
-          timeout: 10000,
+          timeout: 15000, // 15s wait for course elements
         }
       );
-      console.log("[scrapeProgramDetails] Course content found");
+      console.log("[scrapeProgramDetails] Course content found via selector");
     } catch (err) {
       console.log(
-        "[scrapeProgramDetails] Timeout waiting for course content, proceeding anyway..."
+        "[scrapeProgramDetails] Timeout on selector, trying content-based wait..."
       );
     }
 
-    // Additional wait to ensure all dynamic content has rendered
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    // Strategy 2: Wait for the page content to stabilize (check if content stops changing)
+    let previousLength = 0;
+    let stableCount = 0;
+    const maxWaitIterations = 6; // Limit to 6 iterations (12s max) to stay within 60s budget
+
+    for (let i = 0; i < maxWaitIterations; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 2000)); // Wait 2s between checks
+
+      const currentLength = await page.evaluate(() => {
+        const main = document.querySelector("main") || document.body;
+        return main.innerText.length;
+      });
+
+      console.log(
+        `[scrapeProgramDetails] Content check ${i + 1}: ${currentLength} chars (previous: ${previousLength})`
+      );
+
+      if (currentLength === previousLength && currentLength > 5000) {
+        stableCount++;
+        console.log(
+          `[scrapeProgramDetails] Content stable (${stableCount}/2)`
+        );
+        if (stableCount >= 2) {
+          console.log("[scrapeProgramDetails] Content stabilized - ready to scrape");
+          break;
+        }
+      } else {
+        stableCount = 0;
+      }
+
+      previousLength = currentLength;
+    }
+
+    console.log(
+      `[scrapeProgramDetails] Final content length: ${previousLength} chars`
+    );
 
     // Debug: Log what elements are actually on the page
     const pageDebugInfo = await page.evaluate(() => {

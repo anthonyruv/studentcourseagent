@@ -2,7 +2,8 @@ import { google } from "@ai-sdk/google";
 import { convertToModelMessages, streamText, UIMessage, stepCountIs } from "ai";
 import { tools } from "@/lib/tools";
 
-// Allow streaming responses up to 60 seconds (needed for Puppeteer scraping)
+// Allow streaming responses up to 60 seconds (needed for Puppeteer scraping in serverless)
+// Note: Hobby plan max is 60s. Pro plan supports up to 300s.
 export const maxDuration = 60;
 
 const SYSTEM_PROMPT = `You are an AI course advisor for City Tech (New York City College of Technology). Your role is to help students:
