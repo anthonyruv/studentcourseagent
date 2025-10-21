@@ -630,145 +630,304 @@ async function getSharedBrowser(): Promise<Browser> {
 }
 
 /**
- * Scrapes course details for a specific program
- * Returns raw page content for AI to parse
+ * Fetches program details using CourseDog API (replaces Puppeteer scraping)
+ * Returns structured JSON data for AI to parse
+ *
+ * @param programUrl - URL like "https://citytech.catalog.cuny.edu/programs/AC-AAS"
+ *                     or just the program code like "AC-AAS"
  */
 export async function scrapeProgramDetails(
   programUrl: string
 ): Promise<string> {
-  let page = null;
-
   try {
-    console.log(`[scrapeProgramDetails] Starting to scrape ${programUrl}`);
-    const browser = await getSharedBrowser();
+    // Extract program code from URL if needed
+    const programCode = programUrl.includes("/")
+      ? programUrl.split("/").pop()
+      : programUrl;
 
-    page = await browser.newPage();
-
-    // Set viewport and user agent for proper rendering
-    await page.setViewport({ width: 1920, height: 1080 });
-    await page.setUserAgent(
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+    console.log(
+      `[scrapeProgramDetails] Fetching program details for: ${programCode}`
     );
 
-    console.log(`[scrapeProgramDetails] Navigating to ${programUrl}`);
-    await page.goto(programUrl, {
-      waitUntil: "networkidle0", // Wait for all network requests to finish
-      timeout: 30000, // Reduced to 30s to stay within 60s total time budget
+    // Step 1: Search for the program to get its full ID
+    const programsSearchUrl =
+      "https://app.coursedog.com/api/v1/cm/nyt01/programs/search/$filters";
+    const params = new URLSearchParams({
+      catalogId: CATALOG_ID,
+      skip: "0",
+      limit: "200",
+      sortBy: "catalogDisplayName,transcriptDescription,longName,name",
+      effectiveDatesRange: EFFECTIVE_DATE_RANGE,
+      columns:
+        "name,code,catalogDisplayName,degreeDesignation,type,longName,transcriptDescription",
     });
 
-    // Log the actual URL after navigation (in case of redirects)
-    const finalUrl = page.url();
-    console.log(`[scrapeProgramDetails] Final URL after navigation: ${finalUrl}`);
-
-    // Check the page title to verify we're on the right page
-    const title = await page.title();
-    console.log(`[scrapeProgramDetails] Page title: ${title}`);
-
-    // Wait for the course requirements section to load (CourseDog uses client-side JS)
-    console.log(
-      "[scrapeProgramDetails] Waiting for course content to render..."
+    const programsResponse = await fetch(
+      `${programsSearchUrl}?${params.toString()}`,
+      {
+        method: "POST",
+        headers: {
+          ...COURSEDOG_HEADERS,
+          "Content-Type": "application/json",
+          Referer: `https://citytech.catalog.cuny.edu/programs/${programCode}`,
+        },
+        body: JSON.stringify({}),
+      }
     );
 
-    // Strategy 1: Wait for common CourseDog course elements (longer timeout for serverless)
-    try {
-      await page.waitForSelector(
-        '.requirement, [class*="requirement"], [class*="course"], .course-name, [data-course]',
-        {
-          timeout: 15000, // 15s wait for course elements
-        }
-      );
-      console.log("[scrapeProgramDetails] Course content found via selector");
-    } catch (err) {
-      console.log(
-        "[scrapeProgramDetails] Timeout on selector, trying content-based wait..."
+    if (!programsResponse.ok) {
+      throw new Error(
+        `Programs search API returned ${programsResponse.status}: ${programsResponse.statusText}`
       );
     }
 
-    // Strategy 2: Wait for the page content to stabilize (check if content stops changing)
-    let previousLength = 0;
-    let stableCount = 0;
-    const maxWaitIterations = 6; // Limit to 6 iterations (12s max) to stay within 60s budget
+    const programsData = await programsResponse.json();
+    const program = programsData.data?.find(
+      (p: any) => p.code === programCode
+    );
 
-    for (let i = 0; i < maxWaitIterations; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 2000)); // Wait 2s between checks
+    if (!program) {
+      return JSON.stringify(
+        {
+          error: `Program ${programCode} not found`,
+          availablePrograms: programsData.data?.slice(0, 10).map((p: any) => ({
+            code: p.code,
+            name: p.catalogDisplayName,
+          })),
+        },
+        null,
+        2
+      );
+    }
 
-      const currentLength = await page.evaluate(() => {
-        const main = document.querySelector("main") || document.body;
-        return main.innerText.length;
+    console.log(
+      `[scrapeProgramDetails] Found program: ${program.catalogDisplayName} (${program._id})`
+    );
+
+    // Step 2: Fetch full program details
+    const programDetailUrl = `https://app.coursedog.com/api/v1/cm/nyt01/programs/${program._id}`;
+    const programDetailResponse = await fetch(programDetailUrl, {
+      method: "GET",
+      headers: {
+        ...COURSEDOG_HEADERS,
+        Referer: `https://citytech.catalog.cuny.edu/programs/${programCode}`,
+      },
+    });
+
+    if (!programDetailResponse.ok) {
+      throw new Error(
+        `Program details API returned ${programDetailResponse.status}: ${programDetailResponse.statusText}`
+      );
+    }
+
+    const programDetail = await programDetailResponse.json();
+    console.log(
+      `[scrapeProgramDetails] Fetched program details for ${programDetail.catalogDisplayName}`
+    );
+
+    // Step 3: Extract course group IDs and course set group IDs from degreeMaps
+    const courseGroupIds = new Set<string>();
+    const courseSetGroupIds = new Set<string>();
+
+    if (programDetail.degreeMaps) {
+      programDetail.degreeMaps.forEach((degreeMap: any) => {
+        degreeMap.semesters?.forEach((semester: any) => {
+          semester.requirements?.forEach((requirement: any) => {
+            requirement.requirementSelect?.forEach((select: any) => {
+              if (select.type === "courses" && select.value) {
+                courseGroupIds.add(select.value);
+              } else if (select.type === "courseSets" && select.value) {
+                courseSetGroupIds.add(select.value);
+              }
+            });
+          });
+        });
+      });
+    }
+
+    console.log(
+      `[scrapeProgramDetails] Found ${courseGroupIds.size} course IDs and ${courseSetGroupIds.size} course set IDs`
+    );
+
+    // Step 4: Fetch course sets to get additional course IDs
+    let courseSetsData: any = null;
+    if (courseSetGroupIds.size > 0) {
+      const courseSetsUrl = "https://app.coursedog.com/api/v1/cm/nyt01/courseSets";
+      const courseSetsParams = new URLSearchParams({
+        courseSetGroupIds: Array.from(courseSetGroupIds).join(","),
+        effectiveDatesRange: "2021-05-01",
+        includeAggregatedCoursesData: "true",
       });
 
-      console.log(
-        `[scrapeProgramDetails] Content check ${i + 1}: ${currentLength} chars (previous: ${previousLength})`
+      const courseSetsResponse = await fetch(
+        `${courseSetsUrl}?${courseSetsParams.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            ...COURSEDOG_HEADERS,
+            Referer: `https://citytech.catalog.cuny.edu/programs/${programCode}`,
+          },
+        }
       );
 
-      if (currentLength === previousLength && currentLength > 5000) {
-        stableCount++;
-        console.log(
-          `[scrapeProgramDetails] Content stable (${stableCount}/2)`
-        );
-        if (stableCount >= 2) {
-          console.log("[scrapeProgramDetails] Content stabilized - ready to scrape");
-          break;
-        }
-      } else {
-        stableCount = 0;
-      }
+      if (courseSetsResponse.ok) {
+        courseSetsData = await courseSetsResponse.json();
 
-      previousLength = currentLength;
+        // Extract course IDs from course sets
+        if (courseSetsData.courseSets) {
+          Object.values(courseSetsData.courseSets).forEach((courseSet: any) => {
+            if (courseSet.dynamicCourseList) {
+              courseSet.dynamicCourseList.forEach((id: string) =>
+                courseGroupIds.add(id)
+              );
+            }
+          });
+        }
+
+        console.log(
+          `[scrapeProgramDetails] After fetching course sets, total course IDs: ${courseGroupIds.size}`
+        );
+      }
+    }
+
+    // Step 5: Fetch all courses by their group IDs
+    const coursesLookup: Record<string, any> = {};
+    if (courseGroupIds.size > 0) {
+      const coursesUrl = "https://app.coursedog.com/api/v1/cm/nyt01/courses";
+      const coursesParams = new URLSearchParams({
+        courseGroupIds: Array.from(courseGroupIds).join(","),
+        effectiveDatesRange: "2021-05-01",
+        useFetchingDegreeMapsCoursesLatestRevisionSettings: "true",
+      });
+
+      const coursesResponse = await fetch(
+        `${coursesUrl}?${coursesParams.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            ...COURSEDOG_HEADERS,
+            Referer: `https://citytech.catalog.cuny.edu/programs/${programCode}`,
+          },
+        }
+      );
+
+      if (coursesResponse.ok) {
+        const fullCoursesData = await coursesResponse.json();
+        console.log(
+          `[scrapeProgramDetails] Fetched ${Object.keys(fullCoursesData).length} courses`
+        );
+
+        // Build lookup by courseGroupId for easy access
+        for (const course of Object.values(fullCoursesData)) {
+          const c = course as any;
+          coursesLookup[c.courseGroupId] = c;
+        }
+      }
+    }
+
+    // Step 6: Build course sets lookup
+    const courseSetsLookup: Record<string, any> = {};
+    if (courseSetsData?.courseSets) {
+      for (const [key, courseSet] of Object.entries(courseSetsData.courseSets)) {
+        courseSetsLookup[key] = courseSet as any;
+      }
+    }
+
+    // Step 7: Format as human-readable text (like the catalog website)
+    let output = "";
+
+    // Program header
+    output += `${programDetail.catalogDisplayName}\n`;
+    output += `Degree: ${programDetail.degreeDesignation}\n`;
+    output += `Program Length: ${programDetail.programLengthValue} ${programDetail.programLengthType}\n`;
+    if (programDetail.catalogDescription) {
+      output += `\nDescription: ${programDetail.catalogDescription}\n`;
+    }
+    output += `\n${"=".repeat(80)}\n\n`;
+
+    // Format degree maps as requirements
+    if (programDetail.degreeMaps && programDetail.degreeMaps.length > 0) {
+      const degreeMap = programDetail.degreeMaps[0];
+
+      output += `PROGRAM REQUIREMENTS\n\n`;
+
+      if (degreeMap.semesters && degreeMap.semesters.length > 0) {
+        output += `Degree Map: ${degreeMap.degreeMapName || "Recommended Course Sequence"}\n\n`;
+
+        for (const semester of degreeMap.semesters) {
+          output += `${semester.year} - ${semester.semester}\n`;
+          output += `${"-".repeat(40)}\n`;
+
+          for (const requirement of semester.requirements || []) {
+            const selects = requirement.requirementSelect || [];
+
+            if (selects.length === 1) {
+              const select = selects[0];
+              if (select.type === "courses" && coursesLookup[select.value]) {
+                const course = coursesLookup[select.value];
+                const credits = course.credits?.creditHours?.min || course.credits?.numberOfCredits || "?";
+                output += `  ${course.code} - ${course.name} (${credits} cr)\n`;
+                if (requirement.courseRequirementGroupFreeText) {
+                  output += `    Note: ${requirement.courseRequirementGroupFreeText}\n`;
+                }
+              } else if (select.type === "courseSets" && courseSetsLookup[select.value]) {
+                const courseSet = courseSetsLookup[select.value];
+                const credits = requirement.actualCredits
+                  ? `${requirement.actualCredits.min}${requirement.actualCredits.max !== requirement.actualCredits.min ? `-${requirement.actualCredits.max}` : ""} cr`
+                  : "";
+                output += `  ${courseSet.description} (Course Set) ${credits}\n`;
+              }
+            } else if (selects.length > 1) {
+              // Multiple course options
+              const firstSelect = selects[0];
+              if (firstSelect.type === "courses") {
+                output += `  Choose one:\n`;
+                for (const select of selects) {
+                  if (select.type === "courses" && coursesLookup[select.value]) {
+                    const course = coursesLookup[select.value];
+                    const credits = course.credits?.creditHours?.min || course.credits?.numberOfCredits || "?";
+                    output += `    ${course.code} - ${course.name} (${credits} cr)\n`;
+                  }
+                }
+              }
+            }
+          }
+          output += `\n`;
+        }
+      }
+    }
+
+    // Add course set details
+    if (Object.keys(courseSetsLookup).length > 0) {
+      output += `${"=".repeat(80)}\n\n`;
+      output += `COURSE SET OPTIONS\n\n`;
+
+      for (const courseSet of Object.values(courseSetsLookup)) {
+        const cs = courseSet as any;
+        output += `${cs.description}:\n`;
+
+        const courseList = cs.dynamicCourseList || [];
+        for (const courseGroupId of courseList) {
+          if (coursesLookup[courseGroupId]) {
+            const course = coursesLookup[courseGroupId];
+            const credits = course.credits?.creditHours?.min || course.credits?.numberOfCredits || "?";
+            output += `  ${course.code} - ${course.name} (${credits} cr)\n`;
+          }
+        }
+        output += `\n`;
+      }
     }
 
     console.log(
-      `[scrapeProgramDetails] Final content length: ${previousLength} chars`
+      `[scrapeProgramDetails] Returning ${output.length} characters of formatted text`
     );
-
-    // Debug: Log what elements are actually on the page
-    const pageDebugInfo = await page.evaluate(() => {
-      const main =
-        document.querySelector("main") ||
-        document.querySelector("#main") ||
-        document.body;
-
-      return {
-        hasMain: !!document.querySelector("main"),
-        hasRequirement: !!document.querySelector(".requirement"),
-        hasCourseTable: !!document.querySelector('table'),
-        htmlSnippet: main.innerHTML.substring(0, 500), // First 500 chars of HTML for debugging
-        textSnippet: main.innerText.substring(0, 500), // First 500 chars of text for debugging
-      };
-    });
-    console.log(
-      `[scrapeProgramDetails] Page debug info:`,
-      JSON.stringify(pageDebugInfo, null, 2)
-    );
-
-    const content = await page.evaluate(() => {
-      const main =
-        document.querySelector("main") ||
-        document.querySelector("#main") ||
-        document.body;
-      return main.innerText; // Returns ALL text, not truncated
-    });
-
-    console.log(
-      `[scrapeProgramDetails] Extracted ${content.length} characters of content`
-    );
-    console.log(
-      `[scrapeProgramDetails] Content preview (first 300 chars): ${content.substring(0, 300)}...`
-    );
-    return content;
+    return output;
   } catch (error) {
-    console.error("[scrapeProgramDetails] Fatal error:", error);
+    console.error("[scrapeProgramDetails] Error:", error);
     throw new Error(
-      `Failed to scrape program details: ${
+      `Failed to fetch program details: ${
         error instanceof Error ? error.message : String(error)
       }`
     );
-  } finally {
-    if (page) {
-      await page.close();
-      console.log("[scrapeProgramDetails] Page closed");
-    }
-    // Note: We DON'T close the shared browser - it will be reused
-    // The browser will be cleaned up automatically when the serverless function terminates
   }
 }
