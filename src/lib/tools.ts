@@ -73,23 +73,23 @@ export const getProgramCoursesTool = tool({
   description:
     "Get all courses required for a specific program (e.g., Computer Engineering Technology AAS or BTech). Use this when students ask about program requirements or want to see all courses in their major. Returns formatted text similar to how the catalog website displays requirements.",
   parameters: z.object({
-    programUrl: z
+    url: z
       .string()
       .describe(
         "The full URL to the program page (e.g., 'https://citytech.catalog.cuny.edu/programs/AC-AAS') or just the program code (e.g., 'AC-AAS'). If you don't already have program URLs from a previous listPrograms call in this conversation, call listPrograms first to get the HTML content, then extract the program code from <a href='/programs/CODE'> tags."
       ),
   }),
   // @ts-expect-error - AI SDK type inference issue
-  execute: async ({ programUrl }) => {
+  execute: async ({ url }) => {
     try {
-      // Validate that programUrl was actually provided
+      // Validate that url was actually provided
       if (
-        !programUrl ||
-        programUrl === "undefined" ||
-        typeof programUrl !== "string"
+        !url ||
+        url === "undefined" ||
+        typeof url !== "string"
       ) {
         console.error(
-          `[Tool:getProgramCourses] Invalid or missing programUrl: ${programUrl}`
+          `[Tool:getProgramCourses] Invalid or missing url: ${url}`
         );
         return {
           error: true,
@@ -98,13 +98,13 @@ export const getProgramCoursesTool = tool({
       }
 
       console.log(
-        `[Tool:getProgramCourses] Fetching program details for: ${programUrl}`
+        `[Tool:getProgramCourses] Fetching program details for: ${url}`
       );
-      const content = await scrapeProgramDetails(programUrl);
+      const content = await scrapeProgramDetails(url);
 
       console.log(`[Tool:getProgramCourses] Successfully fetched content`);
       return {
-        programUrl,
+        url,
         content,
         instructions:
           "This is formatted text showing the program requirements organized by semester, including all required courses and course set options. Use this information to answer the user's question about program requirements.",
