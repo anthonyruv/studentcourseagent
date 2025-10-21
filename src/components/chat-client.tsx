@@ -9,7 +9,7 @@ import {
   PromptInputTextarea,
 } from "./ui/prompt-input";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, LoaderIcon, Square } from "lucide-react";
+import { ArrowRight, LoaderIcon, Square, Sparkle } from "lucide-react";
 import { Loader } from "@/components/ui/loader";
 import { Tool, type ToolPart } from "@/components/ui/tool";
 import { Streamdown } from "streamdown";
@@ -80,106 +80,134 @@ export function ConversationPromptInput() {
       {/* Messages */}
       <div ref={containerRef} className="relative flex-1 overflow-auto">
         <ChatContainerRoot className="h-full p-4">
-          <ChatContainerContent className="mx-auto max-w-2xl space-y-4">
-          {messages.map((m) => {
-            const textContent = m.parts
-              ?.filter((part: any) => part.type === "text")
-              .map((part: any) => part.text)
-              .join(" "); // Add space between text parts from different steps
+          <ChatContainerContent
+            className={`mx-auto max-w-2xl ${
+              messages.length === 0
+                ? "h-full items-center justify-center"
+                : "space-y-4"
+            }`}
+          >
+            {messages.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-3 text-center">
+                <Sparkle className="size-5 fill-[hsl(25_95%_53%)] text-[hsl(25_95%_53%)]" />
+                <div className="flex flex-col gap-1">
+                  <h2 className="text-lg font-medium text-neutral-900 dark:text-neutral-100">
+                    AI Course Advisor
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Ask me anything about courses, programs, and eligibility
+                  </p>
+                </div>
+              </div>
+            ) : (
+              messages.map((m) => {
+                const textContent = m.parts
+                  ?.filter((part: any) => part.type === "text")
+                  .map((part: any) => part.text)
+                  .join(" "); // Add space between text parts from different steps
 
-            const toolCalls =
-              m.parts?.filter((part: any) => part.type === "tool-call") || [];
+                const toolCalls =
+                  m.parts?.filter((part: any) => part.type === "tool-call") ||
+                  [];
 
-            const toolResults =
-              m.parts?.filter((part: any) => part.type === "tool-result") || [];
+                const toolResults =
+                  m.parts?.filter((part: any) => part.type === "tool-result") ||
+                  [];
 
-            // Debug: Log messages to see structure
-            if (m.role === "assistant") {
-              console.log("[ChatClient] Assistant message parts:", {
-                id: m.id,
-                partsCount: m.parts?.length,
-                textParts: m.parts?.filter((p: any) => p.type === "text").length,
-                toolCallParts: toolCalls.length,
-                toolResultParts: toolResults.length,
-                parts: m.parts,
-              });
-            }
+                // Debug: Log messages to see structure
+                if (m.role === "assistant") {
+                  console.log("[ChatClient] Assistant message parts:", {
+                    id: m.id,
+                    partsCount: m.parts?.length,
+                    textParts: m.parts?.filter((p: any) => p.type === "text")
+                      .length,
+                    toolCallParts: toolCalls.length,
+                    toolResultParts: toolResults.length,
+                    parts: m.parts,
+                  });
+                }
 
-            return (
-              <div
-                key={m.id}
-                className={`flex flex-col ${
-                  m.role === "user" ? "items-end" : "items-start"
-                }`}
-              >
-                {m.role === "assistant" && (
-                  <div className="text-sm text-muted-foreground ">
-                    Course Assistant
-                  </div>
-                )}
-
-                {/* Loading state - before tool calls stream in */}
-                {m.role === "assistant" &&
-                  !textContent &&
-                  toolCalls.length === 0 &&
-                  status === "streaming" && (
-                    <div className="mb-2 flex items-center border rounded-md gap-2 p-1 px-2">
-                      <LoaderIcon className="animate-spin size-4" />
-                      <span className="text-sm font-medium text-muted-foreground">
-                        Getting information...
-                      </span>
-                    </div>
-                  )}
-
-                {/* Tool calls - SHOW THEM! */}
-                {toolCalls.length > 0 && (
-                  <div className="mb-2 space-y-2">
-                    {toolCalls.map((toolCall: any) => {
-                      const matchingResult = toolResults.find(
-                        (tr: any) => tr.toolCallId === toolCall.toolCallId
-                      );
-                      return (
-                        <Tool
-                          key={toolCall.toolCallId}
-                          toolPart={convertToToolPart(toolCall, matchingResult)}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Text content */}
-                {textContent && (
+                return (
                   <div
-                    className={`rounded-lg max-w-[80%] ${
-                      m.role === "user"
-                        ? "bg-[hsl(26_100%_92%)] text-black px-4 py-2"
-                        : "text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                    key={m.id}
+                    className={`flex flex-col ${
+                      m.role === "user" ? "items-end" : "items-start"
                     }`}
                   >
-                    {m.role === "user" ? (
-                      <div className="whitespace-pre-wrap">{textContent}</div>
-                    ) : (
-                      <Streamdown>{textContent}</Streamdown>
+                    {m.role === "assistant" && (
+                      <div className="text-sm text-muted-foreground ">
+                        Course Assistant
+                      </div>
+                    )}
+
+                    {/* Loading state - before tool calls stream in */}
+                    {m.role === "assistant" &&
+                      !textContent &&
+                      toolCalls.length === 0 &&
+                      status === "streaming" && (
+                        <div className="mb-2 flex items-center border rounded-md gap-2 p-1 px-2">
+                          <LoaderIcon className="animate-spin size-4" />
+                          <span className="text-sm font-medium text-muted-foreground">
+                            Getting information...
+                          </span>
+                        </div>
+                      )}
+
+                    {/* Tool calls - SHOW THEM! */}
+                    {toolCalls.length > 0 && (
+                      <div className="mb-2 space-y-2">
+                        {toolCalls.map((toolCall: any) => {
+                          const matchingResult = toolResults.find(
+                            (tr: any) => tr.toolCallId === toolCall.toolCallId
+                          );
+                          return (
+                            <Tool
+                              key={toolCall.toolCallId}
+                              toolPart={convertToToolPart(
+                                toolCall,
+                                matchingResult
+                              )}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Text content */}
+                    {textContent && (
+                      <div
+                        className={`rounded-lg max-w-[80%] ${
+                          m.role === "user"
+                            ? "bg-[hsl(26_100%_92%)] text-black px-4 py-2"
+                            : "text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                        }`}
+                      >
+                        {m.role === "user" ? (
+                          <div className="whitespace-pre-wrap">
+                            {textContent}
+                          </div>
+                        ) : (
+                          <Streamdown>{textContent}</Streamdown>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                );
+              })
+            )}
 
-          {status === "submitted" && (
-            <div className="flex justify-start">
-              <div className="flex items-center gap-2">
-                <Loader variant="bars" size="sm" />
-                <Loader
-                  variant="text-shimmer"
-                  size="sm"
-                  text="Analyzing Request..."
-                />
+            {status === "submitted" && (
+              <div className="flex justify-start">
+                <div className="flex items-center gap-2">
+                  <Loader variant="bars" size="sm" />
+                  <Loader
+                    variant="text-shimmer"
+                    size="sm"
+                    text="Analyzing Request..."
+                  />
+                </div>
               </div>
-            </div>
-          )}
+            )}
           </ChatContainerContent>
           <div className="absolute right-7 bottom-4">
             <ScrollButton className="shadow-sm" />
