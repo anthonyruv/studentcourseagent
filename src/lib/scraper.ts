@@ -526,7 +526,7 @@ export async function scrapePrograms(): Promise<string> {
         console.log(
           `[scrapePrograms] Page ${currentPage} - No table found, waiting extra time...`
         );
-        await new Promise((resolve) => setTimeout(resolve, 10000));
+        await new Promise((resolve) => setTimeout(resolve, 3000));
       }
 
       // Get the main content and check for pagination
@@ -677,7 +677,7 @@ export async function scrapeProgramDetails(
     }
 
     // Additional wait to ensure all dynamic content has rendered
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await new Promise((resolve) => setTimeout(resolve, 20000));
 
     const content = await page.evaluate(() => {
       const main =
