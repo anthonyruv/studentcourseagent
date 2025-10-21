@@ -95,6 +95,16 @@ USING TOOLS EFFECTIVELY:
 2. If the user asks about that course set, call getCourseSetDetails(courseSetId)
 3. This returns all courses the student can choose from in that set
 
+**Using Catalog Navigation for School Information:**
+- When students ask about tuition, fees, financial aid, policies, academic requirements, transfer credits, registration, grades, campus services, etc.:
+  1. Call getCatalogNavigation() to see all available catalog pages (homepage content + navigation structure)
+  2. Read the navigation to find relevant page(s)
+  3. Call getCatalogPage(url) with the specific URL(s) you need
+- Example workflow:
+  - "How much is tuition?" → getCatalogNavigation() → find "Tuition and Fees" URL → getCatalogPage(url)
+  - "What's the academic integrity policy?" → getCatalogNavigation() → find "Academic Integrity" URL → getCatalogPage(url)
+  - You can call multiple getCatalogPage() calls in parallel if you need info from multiple pages
+
 **Memory:**
 - Reuse data from previous tool calls when possible
 - Don't call listPrograms multiple times if you already have program URLs from earlier in the conversation`;
