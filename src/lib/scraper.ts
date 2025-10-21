@@ -130,6 +130,94 @@ async function fetchPrerequisitesAPI(requirementGroupId: string): Promise<any> {
 }
 
 /**
+ * Dynamically discover available terms by probing the API
+ * Caches results for 1 hour to avoid excessive API calls
+ */
+let cachedTerms: any[] | null = null;
+let termsCacheTime: number = 0;
+const TERMS_CACHE_DURATION = 60 * 60 * 1000; // 1 hour
+
+export async function fetchAvailableTerms(): Promise<any[]> {
+  // Return cached terms if still valid
+  if (cachedTerms && Date.now() - termsCacheTime < TERMS_CACHE_DURATION) {
+    console.log(`[fetchAvailableTerms] Returning ${cachedTerms.length} cached terms`);
+    return cachedTerms;
+  }
+
+  console.log(`[fetchAvailableTerms] Discovering available terms...`);
+  const terms: any[] = [];
+
+  // Probe a range of term IDs to find which ones are active
+  // Term IDs appear to increment over time
+  // We'll check a reasonable range around the current expected terms
+  const currentYear = new Date().getFullYear();
+  const startTermId = 1255; // Start from a known older term
+  const endTermId = 1275; // Check ahead a bit for future terms
+
+  // Use a test course that's likely to have sections
+  const testCourseId = "0369841"; // TLOG1001 - commonly offered course
+
+  for (let termId = startTermId; termId <= endTermId; termId++) {
+    try {
+      const apiUrl = `https://app.coursedog.com/api/v1/ca/nyt01/sections/${termId}/${testCourseId}`;
+      const params = new URLSearchParams({
+        includeRelatedData: "true",
+        returnFields: "startDate,endDate",
+      });
+
+      const response = await fetch(`${apiUrl}?${params.toString()}`, {
+        method: "GET",
+        headers: COURSEDOG_HEADERS,
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.sections && data.sections.length > 0) {
+          const section = data.sections[0];
+          if (section.startDate && section.endDate) {
+            // Determine semester and year from dates
+            const startDate = new Date(section.startDate);
+            const month = startDate.getMonth() + 1; // 1-12
+            const year = startDate.getFullYear();
+
+            let semester = "Unknown";
+            if (month >= 1 && month <= 5) {
+              semester = "Spring";
+            } else if (month >= 6 && month <= 7) {
+              semester = "Summer";
+            } else if (month >= 8 && month <= 12) {
+              semester = "Fall";
+            }
+
+            terms.push({
+              id: termId.toString(),
+              displayName: `${semester} ${year}`,
+              semester,
+              year,
+              startDate: section.startDate,
+              endDate: section.endDate,
+            });
+
+            console.log(`[fetchAvailableTerms] Found term ${termId}: ${semester} ${year}`);
+          }
+        }
+      }
+    } catch (error) {
+      // Silently skip invalid terms
+      console.log(`[fetchAvailableTerms] Term ${termId} not available`);
+    }
+  }
+
+  console.log(`[fetchAvailableTerms] Discovered ${terms.length} available terms`);
+
+  // Cache the results
+  cachedTerms = terms;
+  termsCacheTime = Date.now();
+
+  return terms;
+}
+
+/**
  * Fetch course sections with times, professors, and enrollment
  * Returns raw API response or null if not available
  */
@@ -172,10 +260,16 @@ async function fetchCourseSectionsAPI(
  * Returns raw JSON data as a string for the AI to interpret.
  *
  * This replaces the Puppeteer-based searchCourse function.
+ *
+ * @param courseCode - The course code to search for
+ * @param termId - Optional term ID to filter sections. If not provided, fetches sections for all available terms.
  */
-export async function searchCourse(courseCode: string): Promise<string> {
+export async function searchCourse(
+  courseCode: string,
+  termId?: string
+): Promise<string> {
   try {
-    console.log(`[searchCourse] Searching for course: ${courseCode}`);
+    console.log(`[searchCourse] Searching for course: ${courseCode}, term: ${termId || "all"}`);
 
     // Format course code with space if needed (e.g., "ENG1101" -> "ENG 1101")
     let formattedCode = courseCode.trim();
@@ -190,7 +284,7 @@ export async function searchCourse(courseCode: string): Promise<string> {
       searchResults: null,
       courseDetails: null,
       prerequisites: null,
-      sections: null,
+      sectionsByTerm: {},
     };
 
     // Step 1: Search for the course
@@ -229,17 +323,46 @@ export async function searchCourse(courseCode: string): Promise<string> {
       }
     }
 
-    // Step 4: Fetch course sections (optional)
+    // Step 4: Fetch course sections
     try {
-      const currentTerm = "1259"; // Current/upcoming term
-      const sectionsData = await fetchCourseSectionsAPI(
-        currentTerm,
-        course.courseGroupId
-      );
-      apiData.sections = sectionsData;
+      if (termId) {
+        // Fetch sections for specific term only
+        console.log(`[searchCourse] Fetching sections for term ${termId}`);
+        const sectionsData = await fetchCourseSectionsAPI(
+          termId,
+          course.courseGroupId
+        );
+        if (sectionsData) {
+          apiData.sectionsByTerm[termId] = sectionsData;
+        }
+      } else {
+        // Fetch sections for all available terms
+        console.log(`[searchCourse] Fetching available terms...`);
+        const availableTerms = await fetchAvailableTerms();
+        console.log(`[searchCourse] Fetching sections for ${availableTerms.length} terms`);
+
+        for (const term of availableTerms) {
+          const sectionsData = await fetchCourseSectionsAPI(
+            term.id,
+            course.courseGroupId
+          );
+          if (sectionsData && sectionsData.sections && sectionsData.sections.length > 0) {
+            apiData.sectionsByTerm[term.id] = {
+              ...sectionsData,
+              termInfo: {
+                displayName: term.displayName,
+                semester: term.semester,
+                year: term.year,
+                startDate: term.startDate,
+                endDate: term.endDate,
+              },
+            };
+          }
+        }
+      }
     } catch (error) {
       console.log(`[searchCourse] Could not fetch sections: ${error}`);
-      apiData.sections = { error: "Sections not available" };
+      apiData.sectionsByTerm = { error: "Sections not available" };
     }
 
     // Return raw JSON data for AI to interpret

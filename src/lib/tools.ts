@@ -5,6 +5,7 @@ import {
   scrapeProgramDetails,
   searchCourse,
   fetchCourseSetDetails,
+  fetchAvailableTerms,
 } from "./scraper";
 import { scrapeCatalogHomepage, fetchCatalogPage } from "./catalog-scraper";
 
@@ -13,11 +14,17 @@ import { scrapeCatalogHomepage, fetchCatalogPage } from "./catalog-scraper";
  */
 export const getCourseInfoTool = tool({
   description:
-    "Get detailed information about a specific course including its prerequisites, corequisites, credits, description, and available sections. Use this when a student asks about a specific course. Returns structured JSON data from the CourseDog API.",
+    "Get detailed information about a specific course including its prerequisites, corequisites, credits, description, and available sections. Use this when a student asks about a specific course. By default, fetches sections for all available terms. Optionally filter by a specific term ID if the user asks about a particular semester. Returns structured JSON data from the CourseDog API.",
   parameters: z.object({
     courseCode: z
       .string()
       .describe("The course code (e.g., CET1111, ENG1101, MAT1275)"),
+    termId: z
+      .string()
+      .optional()
+      .describe(
+        "Optional term ID to filter sections (e.g., '1259' for Fall 2025, '1262' for Spring 2026). If not provided, fetches sections for all available terms. Use listAvailableTerms tool to get valid term IDs."
+      ),
   }),
   // @ts-expect-error - AI SDK type inference issue
   execute: async (params) => {
@@ -31,6 +38,7 @@ export const getCourseInfoTool = tool({
       // Handle different parameter naming conventions (camelCase vs snake_case)
       // Some AI models send courseCode, others send course_code
       const courseCode = params.courseCode || params.course_code || params;
+      const termId = params.termId || params.term_id;
 
       if (!courseCode || typeof courseCode !== "string") {
         console.error(`[Tool:getCourseInfo] Invalid courseCode:`, courseCode);
@@ -42,17 +50,20 @@ export const getCourseInfoTool = tool({
         };
       }
 
-      console.log(`[Tool:getCourseInfo] Searching for course: ${courseCode}`);
-      const jsonData = await searchCourse(courseCode);
+      console.log(
+        `[Tool:getCourseInfo] Searching for course: ${courseCode}, term: ${termId || "all"}`
+      );
+      const jsonData = await searchCourse(courseCode, termId);
 
       console.log(
         `[Tool:getCourseInfo] Successfully fetched data for ${courseCode}`
       );
       return {
         courseCode,
+        termId: termId || "all",
         data: jsonData,
         instructions:
-          "This is JSON data from the CourseDog API containing: searchResults (course search), courseDetails (full course info including description, credits, requirementGroup), prerequisites (if available), and sections (times, professors, enrollment). Parse the JSON to answer the user's question.",
+          "This is JSON data from the CourseDog API containing: searchResults (course search), courseDetails (full course info including description, credits, requirementGroup), prerequisites (if available), and sectionsByTerm (sections organized by term, with term info included). Parse the JSON to answer the user's question.",
       };
     } catch (error) {
       console.error(`[Tool:getCourseInfo] Error:`, error);
@@ -333,6 +344,55 @@ export const getCatalogPageTool = tool({
 });
 
 /**
+ * Tool to list available academic terms
+ */
+export const listAvailableTermsTool = tool({
+  description:
+    "Get a list of all available academic terms (semesters) for which course sections are available. Use this when a user asks about available semesters, terms, or when you need to know what term IDs are valid for filtering course sections. Returns terms with their IDs, display names, and date ranges.",
+  parameters: z.object({}),
+  // @ts-expect-error - AI SDK type inference issue
+  execute: async () => {
+    try {
+      console.log(`[Tool:listAvailableTerms] Fetching available terms...`);
+      const terms = await fetchAvailableTerms();
+
+      console.log(
+        `[Tool:listAvailableTerms] Found ${terms.length} available terms`
+      );
+
+      // Format the output in a user-friendly way (for AI reference only)
+      let output = "AVAILABLE ACADEMIC TERMS\n";
+      output += "=".repeat(80) + "\n\n";
+
+      for (const term of terms) {
+        output += `${term.displayName}\n`;
+        output += `  Semester: ${term.semester} ${term.year}\n`;
+        output += `  Dates: ${term.startDate} to ${term.endDate}\n\n`;
+      }
+
+      output +=
+        "Note: Term data includes IDs for internal use with getCourseInfo(code, termId).\n";
+
+      return {
+        success: true,
+        terms,
+        formattedOutput: output,
+        instructions:
+          "This shows all available terms. When users ask about course sections for a specific semester, use the corresponding term ID with getCourseInfo.",
+      };
+    } catch (error) {
+      console.error(`[Tool:listAvailableTerms] Error:`, error);
+      return {
+        error: true,
+        message: `Failed to fetch available terms: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      };
+    }
+  },
+});
+
+/**
  * Export all tools
  */
 export const tools = {
@@ -342,4 +402,5 @@ export const tools = {
   getCourseSetDetails: getCourseSetDetailsTool,
   getCatalogNavigation: getCatalogNavigationTool,
   getCatalogPage: getCatalogPageTool,
+  listAvailableTerms: listAvailableTermsTool,
 };
