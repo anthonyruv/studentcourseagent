@@ -16,8 +16,16 @@ interface NavItem {
 
 /**
  * Fetch with timeout and retry logic
+ * Exported for use in other modules
+ *
+ * Only retries on transient errors:
+ * - Network failures (timeout, connection errors)
+ * - 5xx server errors
+ * - 429 rate limiting
+ *
+ * Does NOT retry on permanent client errors (4xx except 429)
  */
-async function fetchWithRetry(
+export async function fetchWithRetry(
   url: string,
   options: RequestInit = {},
   retries = MAX_RETRIES
@@ -38,7 +46,17 @@ async function fetchWithRetry(
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        const status = response.status;
+        const statusText = response.statusText;
+
+        // Don't retry on client errors (4xx) except 429 (rate limiting)
+        if (status >= 400 && status < 500 && status !== 429) {
+          console.error(`[fetchWithRetry] Client error ${status}, not retrying`);
+          throw new Error(`HTTP ${status}: ${statusText}`);
+        }
+
+        // For 5xx and 429, throw to trigger retry
+        throw new Error(`HTTP ${status}: ${statusText}`);
       }
 
       console.log(`[fetchWithRetry] Success on attempt ${attempt}`);
@@ -51,6 +69,15 @@ async function fetchWithRetry(
       console.error(
         `[fetchWithRetry] Attempt ${attempt}/${retries} failed: ${errorMessage}`
       );
+
+      // Check if this is a non-retryable error
+      const isClientError = errorMessage.match(/HTTP (4[0-9]{2})/);
+      const is429 = errorMessage.includes("HTTP 429");
+
+      if (isClientError && !is429) {
+        // Don't retry on client errors (except 429)
+        throw error;
+      }
 
       if (isLastAttempt) {
         throw new Error(
