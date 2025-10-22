@@ -36,9 +36,9 @@ export const getCourseInfoTool = tool({
       );
 
       // Handle different parameter naming conventions (camelCase vs snake_case)
-      // Some AI models send courseCode, others send course_code
-      const courseCode = params.courseCode || params.course_code || params;
-      const termId = params.termId || params.term_id;
+      // Some AI models send courseCode, others send course_code, or just code
+      const courseCode = params.courseCode || params.course_code || params.code || params;
+      const termId = params.termId || params.term_id || params.term;
 
       if (!courseCode || typeof courseCode !== "string") {
         console.error(`[Tool:getCourseInfo] Invalid courseCode:`, courseCode);

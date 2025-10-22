@@ -140,7 +140,9 @@ const TERMS_CACHE_DURATION = 60 * 60 * 1000; // 1 hour
 export async function fetchAvailableTerms(): Promise<any[]> {
   // Return cached terms if still valid
   if (cachedTerms && Date.now() - termsCacheTime < TERMS_CACHE_DURATION) {
-    console.log(`[fetchAvailableTerms] Returning ${cachedTerms.length} cached terms`);
+    console.log(
+      `[fetchAvailableTerms] Returning ${cachedTerms.length} cached terms`
+    );
     return cachedTerms;
   }
 
@@ -198,7 +200,9 @@ export async function fetchAvailableTerms(): Promise<any[]> {
               endDate: section.endDate,
             });
 
-            console.log(`[fetchAvailableTerms] Found term ${termId}: ${semester} ${year}`);
+            console.log(
+              `[fetchAvailableTerms] Found term ${termId}: ${semester} ${year}`
+            );
           }
         }
       }
@@ -208,7 +212,9 @@ export async function fetchAvailableTerms(): Promise<any[]> {
     }
   }
 
-  console.log(`[fetchAvailableTerms] Discovered ${terms.length} available terms`);
+  console.log(
+    `[fetchAvailableTerms] Discovered ${terms.length} available terms`
+  );
 
   // Cache the results
   cachedTerms = terms;
@@ -269,7 +275,11 @@ export async function searchCourse(
   termId?: string
 ): Promise<string> {
   try {
-    console.log(`[searchCourse] Searching for course: ${courseCode}, term: ${termId || "all"}`);
+    console.log(
+      `[searchCourse] Searching for course: ${courseCode}, term: ${
+        termId || "all"
+      }`
+    );
 
     // Format course code with space if needed (e.g., "ENG1101" -> "ENG 1101")
     let formattedCode = courseCode.trim();
@@ -339,14 +349,20 @@ export async function searchCourse(
         // Fetch sections for all available terms
         console.log(`[searchCourse] Fetching available terms...`);
         const availableTerms = await fetchAvailableTerms();
-        console.log(`[searchCourse] Fetching sections for ${availableTerms.length} terms`);
+        console.log(
+          `[searchCourse] Fetching sections for ${availableTerms.length} terms`
+        );
 
         for (const term of availableTerms) {
           const sectionsData = await fetchCourseSectionsAPI(
             term.id,
             course.courseGroupId
           );
-          if (sectionsData && sectionsData.sections && sectionsData.sections.length > 0) {
+          if (
+            sectionsData &&
+            sectionsData.sections &&
+            sectionsData.sections.length > 0
+          ) {
             apiData.sectionsByTerm[term.id] = {
               ...sectionsData,
               termInfo: {
