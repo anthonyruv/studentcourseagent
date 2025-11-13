@@ -1,7 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   PromptInput,
   PromptInputAction,
@@ -9,7 +9,13 @@ import {
   PromptInputTextarea,
 } from "./ui/prompt-input";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, LoaderIcon, Square, Sparkle } from "lucide-react";
+import {
+  ArrowRight,
+  LoaderIcon,
+  Square,
+  Sparkle,
+  ExternalLink,
+} from "lucide-react";
 import { Loader } from "@/components/ui/loader";
 import { Tool, type ToolPart } from "@/components/ui/tool";
 import { Streamdown } from "streamdown";
@@ -20,6 +26,7 @@ import {
 import { ScrollButton } from "@/components/ui/scroll-button";
 import { Source, SourceTrigger, SourceContent } from "@/components/ui/source";
 import rehypeRaw from "rehype-raw";
+import Link from "next/link";
 
 // Helper function to get friendly tool name for loading states
 function getToolLoadingMessage(toolName: string): string {
@@ -61,8 +68,41 @@ export function ConversationPromptInput() {
   const [input, setInput] = useState("");
   const { messages, sendMessage, status, stop } = useChat();
   const containerRef = useRef<HTMLDivElement>(null);
+  const [viewportHeight, setViewportHeight] = useState("100svh");
 
   const isLoading = status === "submitted" || status === "streaming";
+
+  // Handle mobile viewport height changes (browser UI showing/hiding)
+  useEffect(() => {
+    const updateViewportHeight = () => {
+      // Use the actual visual viewport height if available, otherwise fall back to svh
+      if (window.visualViewport) {
+        setViewportHeight(`${window.visualViewport.height}px`);
+      } else {
+        setViewportHeight("100svh");
+      }
+    };
+
+    // Set initial height
+    updateViewportHeight();
+
+    // Listen for viewport changes (mobile browser UI showing/hiding)
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", updateViewportHeight);
+      return () => {
+        window.visualViewport?.removeEventListener(
+          "resize",
+          updateViewportHeight
+        );
+      };
+    } else {
+      // Fallback for browsers without visualViewport API
+      window.addEventListener("resize", updateViewportHeight);
+      return () => {
+        window.removeEventListener("resize", updateViewportHeight);
+      };
+    }
+  }, []);
 
   const handleSubmit = () => {
     if (isLoading) {
@@ -78,10 +118,13 @@ export function ConversationPromptInput() {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div
+      className="flex flex-col overflow-hidden"
+      style={{ height: viewportHeight }}
+    >
       {/* Messages */}
-      <div ref={containerRef} className="relative flex-1 overflow-auto">
-        <ChatContainerRoot className="h-full p-4">
+      <div ref={containerRef} className="relative flex-1 overflow-auto min-h-0">
+        <ChatContainerRoot className="h-full p-2 sm:p-4">
           <ChatContainerContent
             className={`mx-auto max-w-2xl ${
               messages.length === 0
@@ -193,17 +236,23 @@ export function ConversationPromptInput() {
                             rehypePlugins={[rehypeRaw]}
                             components={
                               {
-                                citesource: (props: any) => <Source {...props} />,
+                                citesource: (props: any) => (
+                                  <Source {...props} />
+                                ),
                                 citetrigger: (props: any) => {
                                   // Convert HTML attributes to React props
                                   const reactProps = {
                                     ...props,
-                                    showFavicon: props.showfavicon === "true" || props.showfavicon === true,
+                                    showFavicon:
+                                      props.showfavicon === "true" ||
+                                      props.showfavicon === true,
                                   };
                                   delete reactProps.showfavicon;
                                   return <SourceTrigger {...reactProps} />;
                                 },
-                                citecontent: (props: any) => <SourceContent {...props} />,
+                                citecontent: (props: any) => (
+                                  <SourceContent {...props} />
+                                ),
                               } as any
                             }
                           >
@@ -230,15 +279,28 @@ export function ConversationPromptInput() {
               </div>
             )}
           </ChatContainerContent>
-          <div className="absolute right-7 bottom-4">
+          <div className="absolute right-2 sm:right-7 bottom-2 sm:bottom-4">
             <ScrollButton className="shadow-sm" />
           </div>
         </ChatContainerRoot>
       </div>
 
       {/* Input */}
-      <div className="p-4">
+      <div
+        className="flex-shrink-0 px-2 sm:px-4 pt-2 pb-2 sm:pb-4 bg-background"
+        style={{ paddingBottom: `max(0.5rem, env(safe-area-inset-bottom))` }}
+      >
         <div className="mx-auto max-w-2xl">
+          <p className="text-xs sm:text-sm text-muted-foreground flex justify-end items-center mb-1 h-4 sm:h-5">
+            <span>Created for CET 4973 by</span>
+            <Link
+              href="https://www.linkedin.com/in/anthony-ruvinov/"
+              target="_blank"
+              className="text-primary hover:underline  inline-flex items-center ml-1"
+            >
+              Anthony Ruvinov <ExternalLink className="size-3.5 ml-1" />
+            </Link>
+          </p>
           <PromptInput
             value={input}
             onValueChange={setInput}
