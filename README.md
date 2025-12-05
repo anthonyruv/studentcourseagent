@@ -2,6 +2,8 @@
 
 An intelligent course advisor chatbot for City Tech (New York City College of Technology) that helps students navigate program requirements, check prerequisites, and plan their academic schedule.
 
+> 📄 **For the comprehensive final project report with system architecture diagrams and data flow documentation, see [PROJECT_REPORT.md](./PROJECT_REPORT.md)**
+
 ## Table of Contents
 
 - [Overview](#overview)
